@@ -1,0 +1,2864 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Controle de Ponto Eletrônico — Filial Cariacica/ES</title>
+<!-- ===== PWA (app instalável no celular) ===== -->
+<meta name="theme-color" content="#1e3a8a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ponto Cariacica">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<!-- ===== Firebase (banco de dados online) ===== -->
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+<!-- Suas chaves de conexão (você preenche seguindo o guia) -->
+<script src="firebase-config.js"></script>
+<style>
+  :root{
+    --primary:#2563eb;
+    --primary-dark:#1e3a8a;
+    --primary-light:#dbeafe;
+    --bg:#f2f6fc;
+    --surface:#ffffff;
+    --border:#e2e8f0;
+    --text:#1e293b;
+    --text-muted:#64748b;
+    --danger:#dc2626;
+    --danger-light:#fee2e2;
+    --success:#16a34a;
+    --success-light:#dcfce7;
+    --warning:#d97706;
+    --warning-light:#fef3c7;
+    --sidebar-w:240px;
+  }
+  html[data-theme="dark"]{
+    --bg:#0f172a;
+    --surface:#1e293b;
+    --border:#334155;
+    --text:#e2e8f0;
+    --text-muted:#94a3b8;
+    --primary-light:#1e3a5f;
+    --danger-light:#4c1d1d;
+    --success-light:#14351f;
+    --warning-light:#453410;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg);color:var(--text);
+    transition:background .2s,color .2s;
+  }
+  button,input,select,textarea{font-family:inherit;}
+  .hidden{display:none !important;}
+  a{color:var(--primary);}
+
+  /* ---------- LOGIN ---------- */
+  #screen-login, #screen-carregando, #screen-conexao{
+    min-height:100vh;display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(135deg,var(--primary-dark),var(--primary) 60%,#3b82f6);
+    padding:20px;
+  }
+  .spinner{
+    width:34px;height:34px;border-radius:50%;margin:18px auto 4px;
+    border:4px solid var(--border);border-top-color:var(--primary);
+    animation:spin 0.9s linear infinite;
+  }
+  @keyframes spin{ to{ transform:rotate(360deg); } }
+  .login-box{
+    background:var(--surface);border-radius:16px;padding:36px 32px;width:100%;max-width:380px;
+    box-shadow:0 20px 60px rgba(0,0,0,0.35);text-align:center;
+  }
+  .login-box .brand-emoji{font-size:40px;margin-bottom:6px;}
+  .login-box h1{font-size:19px;margin:0 0 2px;}
+  .login-box p.subtitle{margin:0 0 22px;font-size:12.5px;color:var(--text-muted);}
+  .login-box label{display:block;text-align:left;font-size:12.5px;color:var(--text-muted);margin:12px 0 4px;}
+  .login-box input{
+    width:100%;padding:11px 12px;border:1px solid var(--border);border-radius:8px;
+    font-size:14px;outline:none;background:var(--bg);color:var(--text);
+  }
+  .login-box input:focus{border-color:var(--primary);}
+  .login-box button[type=submit]{
+    margin-top:20px;width:100%;padding:12px;border:none;border-radius:8px;
+    background:var(--primary);color:#fff;font-size:14.5px;font-weight:600;cursor:pointer;
+  }
+  .login-box button[type=submit]:hover{background:var(--primary-dark);}
+  .login-error{color:var(--danger);font-size:12.5px;margin-top:10px;min-height:16px;}
+  .login-hint{margin-top:18px;font-size:11.5px;color:var(--text-muted);line-height:1.5;}
+
+  /* ---------- APP SHELL ---------- */
+  #app-shell{display:flex;min-height:100vh;}
+  #sidebar{
+    width:var(--sidebar-w);flex-shrink:0;background:linear-gradient(180deg,var(--primary-dark),#111c3d);
+    color:#fff;display:flex;flex-direction:column;position:fixed;top:0;left:0;bottom:0;z-index:50;
+    transition:transform .2s;
+  }
+  #sidebar .brand{padding:20px 18px 14px;font-weight:700;font-size:15px;display:flex;align-items:center;gap:8px;border-bottom:1px solid rgba(255,255,255,0.12);}
+  #sidebar .brand small{display:block;font-weight:400;font-size:10.5px;opacity:.75;}
+  #sidebar nav{flex:1;overflow-y:auto;padding:10px 0;}
+  #sidebar .nav-item{
+    display:flex;align-items:center;gap:10px;padding:11px 18px;color:rgba(255,255,255,0.82);
+    cursor:pointer;font-size:13.5px;border-left:3px solid transparent;
+  }
+  #sidebar .nav-item:hover{background:rgba(255,255,255,0.08);}
+  #sidebar .nav-item.active{background:rgba(255,255,255,0.14);border-left-color:#60a5fa;color:#fff;font-weight:600;}
+  #sidebar .nav-item .badge-count{
+    margin-left:auto;background:var(--danger);color:#fff;border-radius:20px;
+    font-size:10.5px;padding:1px 7px;font-weight:700;
+  }
+  #sidebar .sidebar-footer{padding:14px 18px;border-top:1px solid rgba(255,255,255,0.12);font-size:11.5px;opacity:.8;}
+
+  #main-area{flex:1;margin-left:var(--sidebar-w);display:flex;flex-direction:column;min-height:100vh;}
+  #topbar{
+    background:var(--surface);border-bottom:1px solid var(--border);padding:14px 24px;
+    display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:30;
+  }
+  #topbar h2{margin:0;font-size:17px;}
+  #topbar .topbar-right{display:flex;align-items:center;gap:10px;}
+  #hamburger{display:none;background:none;border:none;font-size:20px;cursor:pointer;color:var(--text);margin-right:10px;}
+  .user-chip{font-size:12.5px;color:var(--text-muted);display:flex;align-items:center;gap:6px;}
+  .user-chip .avatar-mini{
+    width:26px;height:26px;border-radius:50%;background:var(--primary);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;
+  }
+  #content{padding:22px 24px 60px;flex:1;}
+
+  .icon-btn{
+    background:none;border:1px solid var(--border);border-radius:8px;
+    padding:8px 12px;font-size:13px;cursor:pointer;color:var(--text);
+    display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
+  }
+  .icon-btn:hover{background:var(--bg);}
+  .btn{border:none;border-radius:8px;padding:9px 16px;font-size:13.5px;cursor:pointer;font-weight:600;}
+  .btn-primary{background:var(--primary);color:#fff;}
+  .btn-primary:hover{background:var(--primary-dark);}
+  .btn-success{background:var(--success);color:#fff;}
+  .btn-success:hover{background:#128a3e;}
+  .btn-danger{background:var(--danger);color:#fff;}
+  .btn-danger:hover{background:#b91c1c;}
+  .btn-secondary{background:var(--bg);color:var(--text);border:1px solid var(--border);}
+  .btn-secondary:hover{background:var(--border);}
+  .btn:disabled{opacity:.5;cursor:not-allowed;}
+  .btn-sm{padding:6px 10px;font-size:12px;border-radius:6px;}
+
+  /* ---------- CARDS / GRID ---------- */
+  .stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:22px;}
+  .stat-card{
+    background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px;
+  }
+  .stat-card .stat-label{font-size:12px;color:var(--text-muted);margin-bottom:6px;}
+  .stat-card .stat-value{font-size:24px;font-weight:700;}
+  .stat-card .stat-icon{font-size:20px;margin-bottom:6px;}
+  .stat-card.warn .stat-value{color:var(--warning);}
+  .stat-card.danger .stat-value{color:var(--danger);}
+  .stat-card.success .stat-value{color:var(--success);}
+
+  .panel{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin-bottom:20px;}
+  .panel h3{margin:0 0 14px;font-size:15px;}
+  .panel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px;}
+
+  .filters-row{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px;}
+  .filters-row input, .filters-row select{
+    padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:12.5px;
+    background:var(--bg);color:var(--text);
+  }
+
+  table{width:100%;border-collapse:collapse;font-size:13px;}
+  th,td{padding:9px 10px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap;}
+  th{color:var(--text-muted);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.03em;}
+  tr:hover td{background:var(--bg);}
+  .table-wrap{overflow-x:auto;}
+
+  .badge{display:inline-block;padding:3px 9px;border-radius:20px;font-size:11px;font-weight:600;}
+  .badge-ativo{background:var(--success-light);color:var(--success);}
+  .badge-inativo{background:var(--danger-light);color:var(--danger);}
+  .badge-pendente{background:var(--warning-light);color:var(--warning);}
+  .badge-aprovado{background:var(--success-light);color:var(--success);}
+  .badge-reprovado{background:var(--danger-light);color:var(--danger);}
+  .badge-admin{background:var(--primary-light);color:var(--primary);}
+  .badge-colaborador{background:var(--bg);color:var(--text-muted);border:1px solid var(--border);}
+
+  .empty-state{text-align:center;padding:40px 20px;color:var(--text-muted);}
+  .empty-state .big-emoji{font-size:38px;margin-bottom:8px;}
+
+  /* ---------- LOGIN ROLE TABS (login screen has just 1 form, role auto-detected) ---------- */
+
+  /* ---------- MODALS ---------- */
+  .modal-overlay{
+    display:none;position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:200;
+    align-items:center;justify-content:center;padding:16px;
+  }
+  .modal-overlay.active{display:flex;}
+  .modal-box{
+    background:var(--surface);border-radius:14px;padding:22px 24px;width:100%;max-width:440px;
+    box-shadow:0 16px 50px rgba(0,0,0,0.35);max-height:90vh;overflow-y:auto;
+  }
+  .modal-box.wide{max-width:640px;}
+  .modal-box h3{margin:0 0 6px;font-size:16px;}
+  .modal-box p.modal-sub{margin:0 0 14px;font-size:12px;color:var(--text-muted);}
+  .modal-box label{font-size:12px;color:var(--text-muted);display:block;margin:11px 0 4px;}
+  .modal-box input,.modal-box select,.modal-box textarea{
+    width:100%;padding:9px 11px;border:1px solid var(--border);border-radius:8px;
+    font-size:13.5px;outline:none;background:var(--bg);color:var(--text);
+  }
+  .modal-box input:focus,.modal-box select:focus,.modal-box textarea:focus{border-color:var(--primary);}
+  .modal-box textarea{resize:vertical;min-height:60px;}
+  .modal-actions{display:flex;gap:10px;margin-top:20px;}
+  .modal-actions .btn{flex:1;}
+  .field-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .field-error{color:var(--danger);font-size:11.5px;margin-top:4px;}
+
+  /* ---------- GEO / MAP ---------- */
+  .geo-box{
+    background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px 14px;
+    font-size:12.5px;margin-top:10px;
+  }
+  .geo-box .geo-line{margin:2px 0;color:var(--text-muted);}
+  .geo-box .geo-line b{color:var(--text);}
+  .geo-map-embed{width:100%;height:180px;border:0;border-radius:8px;margin-top:8px;}
+  .geo-pending{color:var(--warning);}
+  .geo-error{color:var(--danger);}
+
+  /* ---------- PONTO DO DIA (colaborador) ---------- */
+  .ponto-hoje-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:14px 0;}
+  .ponto-marcacao-card{
+    border:1px solid var(--border);border-radius:10px;padding:14px;text-align:center;background:var(--bg);
+  }
+  .ponto-marcacao-card .marc-label{font-size:12px;color:var(--text-muted);margin-bottom:6px;}
+  .ponto-marcacao-card .marc-hora{font-size:19px;font-weight:700;}
+  .ponto-marcacao-card .marc-hora.pendente{color:var(--text-muted);font-size:14px;font-weight:400;}
+  .ponto-marcacao-card button{margin-top:8px;width:100%;}
+
+  /* ---------- TOAST ---------- */
+  .toast{
+    position:fixed;bottom:22px;left:50%;transform:translate(-50%,20px);background:#111827;color:#fff;
+    padding:11px 20px;border-radius:10px;font-size:13px;opacity:0;pointer-events:none;
+    transition:opacity .25s,transform .25s;z-index:999;max-width:90vw;text-align:center;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0);}
+
+  /* ---------- PRINT ---------- */
+  #printArea{display:none;}
+  @media print{
+    body > *:not(#printArea){display:none !important;}
+    #printArea{display:block !important;}
+    #printArea .print-title{font-size:18px;font-weight:700;margin-bottom:4px;}
+    #printArea table{width:100%;border-collapse:collapse;font-size:11px;}
+    #printArea th,#printArea td{border:1px solid #999;padding:4px 6px;color:#000;}
+    #printArea .print-card{page-break-after:always;}
+    #printArea .print-card:last-child{page-break-after:auto;}
+    #printArea p{font-size:11.5px;color:#000;}
+  }
+
+  /* ---------- RESPONSIVE ---------- */
+  @media (max-width:900px){
+    :root{--sidebar-w:220px;}
+    #sidebar{transform:translateX(-100%);}
+    #sidebar.open{transform:translateX(0);}
+    #main-area{margin-left:0;}
+    #hamburger{display:inline-block;}
+    .field-row{grid-template-columns:1fr;}
+  }
+  #sidebar-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:40;}
+  #sidebar-overlay.active{display:block;}
+</style>
+</head>
+<body>
+
+<!-- ============ CARREGANDO ============ -->
+<div id="screen-carregando">
+  <div class="login-box">
+    <div class="brand-emoji">🕒</div>
+    <h1>Controle de Ponto Eletrônico</h1>
+    <p class="subtitle">Conectando ao banco de dados...</p>
+    <div class="spinner"></div>
+  </div>
+</div>
+
+<!-- ============ ERRO DE CONEXÃO / SEM CONFIG ============ -->
+<div id="screen-conexao" class="hidden">
+  <div class="login-box">
+    <div class="brand-emoji">🔌</div>
+    <h1 id="conexaoTitulo">Não foi possível conectar</h1>
+    <p class="login-hint" id="conexaoTexto" style="margin-top:14px;text-align:left;"></p>
+    <button type="button" class="icon-btn" id="btnTentarNovamente" style="margin-top:18px;width:100%;justify-content:center;">Tentar novamente</button>
+  </div>
+</div>
+
+<!-- ============ LOGIN ============ -->
+<div id="screen-login" class="hidden">
+  <div class="login-box">
+    <div class="brand-emoji">🕒</div>
+    <h1>Controle de Ponto Eletrônico</h1>
+    <p class="subtitle">Filial Cariacica/ES</p>
+    <form id="loginForm" autocomplete="off">
+      <label>Login</label>
+      <input type="text" id="loginUsuario" autocomplete="username" placeholder="seu.login">
+      <label>Senha</label>
+      <input type="password" id="loginSenha" autocomplete="current-password" placeholder="••••••••">
+      <button type="submit">Entrar</button>
+      <div class="login-error" id="loginError"></div>
+    </form>
+    <div class="login-hint">Acesso de Administrador e de Colaboradores. Fale com o administrador do sistema caso não tenha um login.</div>
+    <button type="button" id="btnInstalarApp" class="icon-btn" style="display:none;margin-top:14px;width:100%;justify-content:center;">📲 Instalar aplicativo no celular</button>
+    <div id="dicaInstalarIos" style="display:none;margin-top:12px;font-size:11.5px;color:var(--text-muted);line-height:1.5;">
+      📲 Para instalar no iPhone: toque no botão <b>Compartilhar</b> (o quadradinho com a seta para cima) e depois em <b>“Adicionar à Tela de Início”</b>.
+    </div>
+    <div id="avisoLoginTeste" class="hidden" style="margin-top:14px;padding:10px 12px;background:#fef3c7;color:#92400e;border:1px solid #f59e0b;border-radius:8px;font-size:11.5px;line-height:1.5;text-align:left;">
+      ⚠️ <b>Modo de teste.</b> O Firebase ainda não foi configurado, então os dados ficam salvos só neste navegador (não são compartilhados). Ideal para experimentar o sistema. Para usar online de verdade, configure o <b>firebase-config.js</b> (veja o guia).
+    </div>
+  </div>
+</div>
+
+<!-- ============ APP SHELL ============ -->
+<div id="sidebar-overlay"></div>
+<div id="app-shell" class="hidden">
+  <aside id="sidebar">
+    <div class="brand">🕒 Ponto Eletrônico<br><small id="sidebarFilial">Filial Cariacica/ES</small></div>
+    <nav id="sidebarNav"></nav>
+    <div class="sidebar-footer" id="sidebarUserFooter"></div>
+  </aside>
+
+  <div id="main-area">
+    <div id="topbar">
+      <div style="display:flex;align-items:center;">
+        <button id="hamburger">☰</button>
+        <h2 id="topbarTitle">Dashboard</h2>
+      </div>
+      <div class="topbar-right">
+        <span id="badgeModoTeste" class="hidden" title="Firebase não configurado — dados só neste navegador" style="background:#fef3c7;color:#92400e;border:1px solid #f59e0b;border-radius:20px;font-size:10.5px;font-weight:700;padding:3px 9px;">⚠️ Modo teste</span>
+        <button class="icon-btn" id="btnToggleTheme" title="Alternar modo claro/escuro">🌙</button>
+        <div class="user-chip">
+          <span class="avatar-mini" id="userAvatar">?</span>
+          <span id="userNomeTopo">—</span>
+        </div>
+        <button class="icon-btn" id="btnLogout">Sair</button>
+      </div>
+    </div>
+
+    <div id="content">
+      <!-- ADMIN VIEWS -->
+      <div id="view-admin-dashboard" class="view hidden"></div>
+      <div id="view-admin-colaboradores" class="view hidden"></div>
+      <div id="view-admin-pontos" class="view hidden"></div>
+      <div id="view-admin-solicitacoes" class="view hidden"></div>
+      <div id="view-admin-ausencias" class="view hidden"></div>
+      <div id="view-admin-relatorios" class="view hidden"></div>
+      <div id="view-admin-logs" class="view hidden"></div>
+      <div id="view-admin-config" class="view hidden"></div>
+
+      <!-- COLABORADOR VIEWS -->
+      <div id="view-colab-dashboard" class="view hidden"></div>
+      <div id="view-colab-registrar" class="view hidden"></div>
+      <div id="view-colab-registros" class="view hidden"></div>
+      <div id="view-colab-ajustes" class="view hidden"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODAL: colaborador (cadastro/edição) ============ -->
+<div class="modal-overlay" id="modalColaborador">
+  <div class="modal-box">
+    <h3 id="modalColaboradorTitulo">Novo colaborador</h3>
+    <p class="modal-sub">Dados cadastrais do colaborador. O login e a senha de acesso são criados separadamente.</p>
+    <label>Nome completo *</label>
+    <input type="text" id="inColabNome" placeholder="Ex: Marcio Rocha">
+    <div class="field-row">
+      <div><label>CPF</label><input type="text" id="inColabCpf" placeholder="000.000.000-00"></div>
+      <div><label>Cargo</label><input type="text" id="inColabCargo" placeholder="Ex: Conferente"></div>
+    </div>
+    <label>E-mail</label>
+    <input type="email" id="inColabEmail" placeholder="nome@empresa.com">
+    <div class="field-row">
+      <div><label>Entrada padrão</label><input type="time" id="inColabHorEntrada"></div>
+      <div><label>Saída almoço</label><input type="time" id="inColabHorAlmocoSaida"></div>
+    </div>
+    <div class="field-row">
+      <div><label>Retorno almoço</label><input type="time" id="inColabHorAlmocoRetorno"></div>
+      <div><label>Saída final</label><input type="time" id="inColabHorSaida"></div>
+    </div>
+    <div class="field-error" id="erroColaborador"></div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="btnCancelColaborador">Cancelar</button>
+      <button class="btn btn-primary" id="btnSalvarColaborador">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODAL: criar/resetar login e senha ============ -->
+<div class="modal-overlay" id="modalCredenciais">
+  <div class="modal-box">
+    <h3 id="modalCredenciaisTitulo">Criar login e senha</h3>
+    <p class="modal-sub" id="modalCredenciaisSub"></p>
+    <label>Login *</label>
+    <input type="text" id="inCredLogin" placeholder="ex: marcio.rocha">
+    <label>Senha *</label>
+    <input type="password" id="inCredSenha" placeholder="Defina uma senha">
+    <div class="field-error" id="erroCredenciais"></div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="btnCancelCredenciais">Cancelar</button>
+      <button class="btn btn-primary" id="btnSalvarCredenciais">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODAL: confirmação genérica ============ -->
+<div class="modal-overlay" id="modalConfirm">
+  <div class="modal-box">
+    <h3 id="confirmTitulo">Confirmar</h3>
+    <p class="modal-sub" id="confirmTexto"></p>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="btnCancelConfirm">Cancelar</button>
+      <button class="btn btn-danger" id="btnConfirmOk">Confirmar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODAL: solicitar ajuste ============ -->
+<div class="modal-overlay" id="modalAjuste">
+  <div class="modal-box">
+    <h3>Solicitar ajuste de ponto</h3>
+    <p class="modal-sub">Use quando um horário já registrado estiver incorreto. Você não pode editar diretamente — o pedido vai para aprovação do administrador.</p>
+    <label>Data *</label>
+    <input type="date" id="inAjusteData">
+    <label>Tipo de marcação *</label>
+    <select id="inAjusteTipo">
+      <option value="entrada">Entrada</option>
+      <option value="saidaFinal">Saída final</option>
+    </select>
+    <label>Horário correto *</label>
+    <input type="time" id="inAjusteHorario">
+    <label>Motivo do ajuste *</label>
+    <textarea id="inAjusteMotivo" placeholder="Explique o motivo do ajuste"></textarea>
+    <div class="field-error" id="erroAjuste"></div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="btnCancelAjuste">Cancelar</button>
+      <button class="btn btn-primary" id="btnEnviarAjuste">Enviar solicitação</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODAL: solicitar regularização (esquecimento) ============ -->
+<div class="modal-overlay" id="modalRegularizacao">
+  <div class="modal-box">
+    <h3>Solicitar regularização</h3>
+    <p class="modal-sub">Use quando você esqueceu de bater um ponto. O pedido vai para aprovação do administrador.</p>
+    <label>Data *</label>
+    <input type="date" id="inRegulData">
+    <label>Tipo de registro esquecido *</label>
+    <select id="inRegulTipo">
+      <option value="entrada">Entrada</option>
+      <option value="saidaFinal">Saída final</option>
+    </select>
+    <label>Horário correto *</label>
+    <input type="time" id="inRegulHorario">
+    <label>Justificativa *</label>
+    <textarea id="inRegulMotivo" placeholder="Explique o esquecimento"></textarea>
+    <div class="field-error" id="erroRegul"></div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="btnCancelRegul">Cancelar</button>
+      <button class="btn btn-primary" id="btnEnviarRegul">Enviar solicitação</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODAL: lançar férias / atestado (admin) ============ -->
+<div class="modal-overlay" id="modalAusencia">
+  <div class="modal-box">
+    <h3 id="modalAusenciaTitulo">Lançar férias / atestado</h3>
+    <p class="modal-sub">Registre um período de férias ou atestado para um colaborador. Os dias do período deixam de contar como falta.</p>
+    <label>Colaborador *</label>
+    <select id="inAusenciaColab"></select>
+    <label>Tipo *</label>
+    <select id="inAusenciaTipo">
+      <option value="ferias">🏖 Férias</option>
+      <option value="atestado">📋 Atestado</option>
+    </select>
+    <div class="field-row">
+      <div><label>Início *</label><input type="date" id="inAusenciaInicio"></div>
+      <div><label>Fim *</label><input type="date" id="inAusenciaFim"></div>
+    </div>
+    <label id="lblAusenciaObs">Observação / Motivo / CID (opcional)</label>
+    <input type="text" id="inAusenciaObs" placeholder="Ex: férias regulamentares, CID Z76">
+    <div class="field-error" id="erroAusencia"></div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="btnCancelAusencia">Cancelar</button>
+      <button class="btn btn-primary" id="btnSalvarAusencia">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODAL: detalhe de solicitação (admin aprova/reprova) ============ -->
+<div class="modal-overlay" id="modalDetalheSolicitacao">
+  <div class="modal-box wide">
+    <h3>Solicitação</h3>
+    <div id="detalheSolicitacaoBody" style="font-size:13.5px;"></div>
+    <label>Parecer / observação (opcional)</label>
+    <textarea id="inParecerSolicitacao" placeholder="Observação sobre a decisão"></textarea>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="btnFecharDetalheSolicitacao">Fechar</button>
+      <button class="btn btn-danger" id="btnReprovarSolicitacao">Reprovar</button>
+      <button class="btn btn-success" id="btnAprovarSolicitacao">Aprovar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODAL: ajuste manual direto (admin) ============ -->
+<div class="modal-overlay" id="modalAjusteAdmin">
+  <div class="modal-box">
+    <h3>Ajustar registro manualmente</h3>
+    <p class="modal-sub" id="modalAjusteAdminSub"></p>
+    <label>Novo horário *</label>
+    <input type="time" id="inAjusteAdminHorario">
+    <label>Motivo do ajuste *</label>
+    <textarea id="inAjusteAdminMotivo" placeholder="Explique o motivo do ajuste manual"></textarea>
+    <div class="field-error" id="erroAjusteAdmin"></div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="btnCancelAjusteAdmin">Cancelar</button>
+      <button class="btn btn-primary" id="btnSalvarAjusteAdmin">Salvar ajuste</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODAL: localização de um registro ============ -->
+<div class="modal-overlay" id="modalLocalizacao">
+  <div class="modal-box">
+    <h3>Localização do registro</h3>
+    <div id="localizacaoBody"></div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="btnFecharLocalizacao">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="importFileInput" accept=".json" style="display:none;">
+<div class="toast" id="toast"></div>
+<div id="printArea"></div>
+
+<script>
+(function(){
+  "use strict";
+  // ================= constantes e chaves =================
+  var STORAGE_KEY = "controlePontoCariacica_v1";
+  var SESSION_KEY = "controlePontoCariacica_session_v1";
+  var THEME_KEY = "controlePontoCariacica_tema_v1";
+
+  var state = null;
+  var sessao = null; // {usuarioId, perfil}
+  // marcações registradas pelo colaborador: apenas entrada e saída final
+  var TIPOS_MARCACAO = ["entrada","saidaFinal"];
+  // os rótulos abaixo mantêm todas as chaves para não quebrar dados/históricos antigos
+  var TIPOS_MARCACAO_LABEL = {
+    entrada: "Entrada",
+    almocoSaida: "Saída para almoço",
+    almocoRetorno: "Retorno do almoço",
+    saidaFinal: "Saída final"
+  };
+  var DIAS_SEMANA = ["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
+  var DIAS_SEMANA_CURTO = ["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
+  var MESES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+
+  // ================= utilidades =================
+  function uid(){ return "id" + Math.random().toString(36).slice(2) + Date.now().toString(36); }
+
+  function showToast(msg){
+    var t = document.getElementById("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(function(){ t.classList.remove("show"); }, 3200);
+  }
+
+  function pad2(n){ return String(n).padStart(2,"0"); }
+
+  function hojeIso(){
+    var d = new Date();
+    return d.getFullYear() + "-" + pad2(d.getMonth()+1) + "-" + pad2(d.getDate());
+  }
+
+  function agoraIso(){
+    return new Date().toISOString();
+  }
+
+  function fmtDataBr(iso){
+    if(!iso) return "—";
+    var p = iso.split("-");
+    return p[2] + "/" + p[1] + "/" + p[0];
+  }
+
+  function fmtDataHoraBr(isoDateTime){
+    if(!isoDateTime) return "—";
+    var d = new Date(isoDateTime);
+    return pad2(d.getDate())+"/"+pad2(d.getMonth()+1)+"/"+d.getFullYear()+" "+pad2(d.getHours())+":"+pad2(d.getMinutes());
+  }
+
+  function escapeHtml(str){
+    if(str === null || str === undefined) return "";
+    return String(str).replace(/[&<>"']/g, function(c){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+    });
+  }
+
+  function parseHoraMin(str){
+    if(!str) return null;
+    var m = /^(\d{1,2}):(\d{2})$/.exec(String(str).trim());
+    if(!m) return null;
+    var h = parseInt(m[1],10), mi = parseInt(m[2],10);
+    if(h>23||mi>59) return null;
+    return h*60+mi;
+  }
+
+  function fmtMinutos(min){
+    var neg = min < 0;
+    min = Math.abs(Math.round(min));
+    var h = Math.floor(min/60), m = min % 60;
+    return (neg?"-":"") + h + "h " + pad2(m) + "min";
+  }
+
+  // ================= hash de senha (client-side, sem backend) =================
+  // OBS: sem servidor/banco de dados real, isso evita guardar a senha em texto puro no
+  // localStorage, mas não substitui uma autenticação server-side de verdade.
+  function gerarSalt(){
+    return Math.random().toString(36).slice(2) + Date.now().toString(36) + Math.random().toString(36).slice(2);
+  }
+
+  function sha256Hex(texto){
+    var enc = new TextEncoder().encode(texto);
+    return crypto.subtle.digest("SHA-256", enc).then(function(buf){
+      return Array.prototype.map.call(new Uint8Array(buf), function(b){ return b.toString(16).padStart(2,"0"); }).join("");
+    });
+  }
+
+  function hashSenha(senha, salt){
+    return sha256Hex(salt + ":" + senha);
+  }
+
+  // ================= seed inicial (Filial Cariacica/ES) =================
+  var SEED_COLABORADORES = [
+    { nome:"Marcio Rocha", cargo:"Conferente", horarioPadrao:{entrada:"08:00",almocoSaida:"12:00",almocoRetorno:"13:00",saida:"17:00"} },
+    { nome:"Gabriel Coelho", cargo:"Conferente", horarioPadrao:{entrada:"08:00",almocoSaida:"12:00",almocoRetorno:"13:00",saida:"17:00"} },
+    { nome:"Alexinaldo Lima", cargo:"Conferente", horarioPadrao:{entrada:"08:00",almocoSaida:"12:00",almocoRetorno:"13:00",saida:"17:00"} },
+    { nome:"Andre Luiz", cargo:"Conferente", horarioPadrao:{entrada:"08:00",almocoSaida:"12:00",almocoRetorno:"13:00",saida:"17:00"} },
+    { nome:"Vinicius Santos", cargo:"Conferente", horarioPadrao:{entrada:"08:00",almocoSaida:"12:00",almocoRetorno:"13:00",saida:"17:00"} },
+    { nome:"Erique Severo", cargo:"Encarregado Operacional", horarioPadrao:{entrada:"06:30",almocoSaida:"11:00",almocoRetorno:"12:00",saida:"15:30"} },
+    { nome:"Paulo Henrique", cargo:"Analista Administrativo", horarioPadrao:{entrada:"07:00",almocoSaida:"11:30",almocoRetorno:"12:30",saida:"16:00"} },
+    { nome:"Wnderson Coutinho", cargo:"Auxiliar Administrativo", horarioPadrao:{entrada:"08:00",almocoSaida:"12:00",almocoRetorno:"13:00",saida:"17:00"} }
+  ];
+
+  function estadoVazio(){
+    return { usuarios: [], pontos: [], solicitacoes: [], ausencias: [], logs: [], configuracoes: { googleMapsApiKey: "" } };
+  }
+
+  // administradores padrão do sistema (login e senha definidos pelo cliente)
+  // Ao alterar a senha aqui, incremente SEED_VERSION para que instalações já existentes
+  // tenham as senhas dos administradores atualizadas automaticamente na próxima abertura.
+  var SEED_ADMINS = [
+    { nome: "Paulo", login: "PAULO", senha: "123" },
+    { nome: "Erique", login: "ERIQUE", senha: "123" },
+    { nome: "Wenderson", login: "WENDERSON", senha: "123" }
+  ];
+  var SEED_VERSION = 3;
+
+  function criarUsuarioAdmin(nome, login, senha){
+    var salt = gerarSalt();
+    return hashSenha(senha, salt).then(function(hash){
+      return {
+        id: uid(), nome: nome, cpf: "", email: "", cargo: "Administrador",
+        login: login, senhaHash: hash, senhaSalt: salt,
+        perfil: "admin", status: "ativo", horarioPadrao: null, criadoEm: agoraIso()
+      };
+    });
+  }
+
+  // ================= BANCO DE DADOS ONLINE (Firebase Firestore) =================
+  // Todo o app continua trabalhando com o objeto `state` em memória. A diferença é que
+  // agora ele é sincronizado em tempo real com o Firestore: qualquer alteração feita por
+  // um dispositivo aparece nos outros. saveState() grava só o que mudou; os "ouvintes"
+  // (onSnapshot) atualizam o state quando algo muda no banco.
+  state = estadoVazio();
+
+  var fb = { app:null, db:null, auth:null };
+  var COLECOES = ["usuarios","pontos","solicitacoes","ausencias","logs"];
+  var _sync = {};            // _sync[colecao][id] = JSON do último doc sincronizado
+  COLECOES.forEach(function(c){ _sync[c] = {}; });
+  var _syncConfig = null;
+  var _rerenderAgendado = false;
+
+  // MODO DE TESTE: se o Firebase ainda não estiver configurado, o sistema roda localmente
+  // (dados salvos só neste navegador) para permitir testar imediatamente. Depois de
+  // configurar o firebase-config.js, ele passa a rodar online/compartilhado automaticamente.
+  var MODO_LOCAL = false;
+  var LOCAL_KEY = "controlePontoCariacica_local_v1";
+
+  function configFirebaseValida(){
+    var c = window.FIREBASE_CONFIG;
+    return !!(c && c.apiKey && c.projectId && String(c.apiKey).indexOf("COLE_") !== 0 && typeof firebase !== "undefined");
+  }
+
+  function agendarRerender(){
+    if(_rerenderAgendado) return;
+    _rerenderAgendado = true;
+    setTimeout(function(){
+      _rerenderAgendado = false;
+      if(sessao && viewAtualId){
+        var nav = navAtual();
+        var item = nav.find(function(n){ return n.id === viewAtualId; });
+        if(item){
+          item.render();
+          renderSidebar();
+          document.querySelectorAll("#sidebarNav .nav-item").forEach(function(el){
+            el.classList.toggle("active", el.getAttribute("data-view") === viewAtualId);
+          });
+        }
+      }
+    }, 300);
+  }
+
+  function aplicarSnapshotColecao(colecao, snap){
+    var arr = [], novoSync = {};
+    snap.forEach(function(docSnap){
+      var data = docSnap.data();
+      data.id = docSnap.id;
+      arr.push(data);
+      novoSync[docSnap.id] = JSON.stringify(data);
+    });
+    state[colecao] = arr;
+    _sync[colecao] = novoSync;
+    if(sessao) agendarRerender();
+  }
+
+  function iniciarFirebase(){
+    return new Promise(function(resolve, reject){
+      if(!configFirebaseValida()){ reject({ tipo:"sem-config" }); return; }
+      try{
+        fb.app = firebase.initializeApp(window.FIREBASE_CONFIG);
+        fb.db = firebase.firestore();
+        fb.auth = firebase.auth();
+      }catch(e){ reject({ tipo:"erro-init", erro:e }); return; }
+
+      // login anônimo — necessário para as regras de segurança exigirem autenticação
+      try{ fb.auth.signInAnonymously().catch(function(){}); }catch(e){}
+
+      var faltam = COLECOES.length + 1; // coleções + config
+      var resolvido = false;
+      function conta(){ faltam--; if(faltam <= 0 && !resolvido){ resolvido = true; resolve(); } }
+
+      COLECOES.forEach(function(colecao){
+        var primeiro = true;
+        var ref = fb.db.collection(colecao);
+        if(colecao === "logs" && ref.orderBy){ try{ ref = ref.orderBy("dataHora","desc").limit(500); }catch(e){} }
+        ref.onSnapshot(function(snap){
+          aplicarSnapshotColecao(colecao, snap);
+          if(primeiro){ primeiro = false; conta(); }
+        }, function(err){
+          console.error("Firestore ("+colecao+"):", err);
+          if(primeiro){ primeiro = false; conta(); }
+        });
+      });
+
+      var primeiroC = true;
+      fb.db.collection("config").doc("app").onSnapshot(function(docSnap){
+        if(docSnap.exists){
+          state.configuracoes = docSnap.data();
+          _syncConfig = JSON.stringify(state.configuracoes);
+          if(sessao) agendarRerender();
+        }
+        if(primeiroC){ primeiroC = false; conta(); }
+      }, function(err){ if(primeiroC){ primeiroC = false; conta(); } });
+
+      // rede lenta: não trava a tela para sempre
+      setTimeout(function(){ if(!resolvido){ resolvido = true; resolve(); } }, 9000);
+    });
+  }
+
+  // grava no Firestore apenas os documentos que mudaram desde a última sincronização
+  function saveState(){
+    if(MODO_LOCAL){
+      try{ localStorage.setItem(LOCAL_KEY, JSON.stringify(state)); }catch(e){}
+      return;
+    }
+    if(!fb.db){ return; }
+    COLECOES.forEach(function(colecao){
+      var atuais = {};
+      (state[colecao] || []).forEach(function(item){
+        if(!item.id){ item.id = uid(); }
+        atuais[item.id] = true;
+        var s = JSON.stringify(item);
+        if(_sync[colecao][item.id] !== s){
+          _sync[colecao][item.id] = s;
+          fb.db.collection(colecao).doc(item.id).set(item).catch(function(e){ console.error("save "+colecao, e); });
+        }
+      });
+      Object.keys(_sync[colecao]).forEach(function(id){
+        if(!atuais[id]){
+          delete _sync[colecao][id];
+          fb.db.collection(colecao).doc(id).delete().catch(function(){});
+        }
+      });
+    });
+    var sc = JSON.stringify(state.configuracoes || {});
+    if(sc !== _syncConfig){
+      _syncConfig = sc;
+      fb.db.collection("config").doc("app").set(state.configuracoes || {}).catch(function(){});
+    }
+  }
+
+  // popula o banco pela primeira vez (colaboradores da filial + administradores)
+  function semearBanco(){
+    var novos = [];
+    SEED_COLABORADORES.forEach(function(c){
+      novos.push({
+        id: uid(), nome: c.nome, cpf: "", email: "", cargo: c.cargo,
+        login: null, senhaHash: null, senhaSalt: null,
+        perfil: "colaborador", status: "ativo",
+        horarioPadrao: c.horarioPadrao, criadoEm: agoraIso()
+      });
+    });
+    return Promise.all(SEED_ADMINS.map(function(a){ return criarUsuarioAdmin(a.nome, a.login, a.senha); }))
+      .then(function(admins){
+        admins.forEach(function(a){ novos.push(a); });
+        state.usuarios = novos;
+        saveState();
+      });
+  }
+
+  // garante que todos os administradores padrão existam, mesmo em bancos/dados já criados
+  // (assim, ao adicionar um novo admin na lista, ele aparece também em instalações antigas).
+  // Usa um id estável por login para nunca duplicar, mesmo com vários dispositivos.
+  function garantirAdmins(){
+    var faltantes = SEED_ADMINS.filter(function(a){
+      return !state.usuarios.some(function(u){
+        return u.perfil === "admin" && u.login && u.login.toLowerCase() === a.login.toLowerCase();
+      });
+    });
+    if(faltantes.length === 0){ return Promise.resolve(); }
+    return Promise.all(faltantes.map(function(a){
+      return criarUsuarioAdmin(a.nome, a.login, a.senha).then(function(novo){
+        novo.id = "seedadmin_" + a.login.toLowerCase();
+        return novo;
+      });
+    })).then(function(novos){
+      novos.forEach(function(n){ state.usuarios.push(n); });
+      saveState();
+    });
+  }
+
+  // inicializa o MODO DE TESTE (sem Firebase): carrega/semeia dados do próprio navegador
+  function iniciarModoLocal(){
+    var raw = null;
+    try{ raw = localStorage.getItem(LOCAL_KEY); }catch(e){}
+    if(raw){
+      try{
+        var p = JSON.parse(raw);
+        state = estadoVazio();
+        ["usuarios","pontos","solicitacoes","ausencias","logs"].forEach(function(k){ state[k] = Array.isArray(p[k]) ? p[k] : []; });
+        state.configuracoes = p.configuracoes || { googleMapsApiKey: "" };
+        return Promise.resolve();
+      }catch(e){ /* corrompido, semeia abaixo */ }
+    }
+    return semearBanco();
+  }
+
+  function addLog(acao, detalhe){
+    var usuarioNome = "—";
+    if(sessao){
+      var u = state.usuarios.find(function(x){ return x.id === sessao.usuarioId; });
+      if(u) usuarioNome = u.nome;
+    }
+    state.logs.push({
+      id: uid(), dataHora: agoraIso(),
+      usuarioId: sessao ? sessao.usuarioId : null,
+      usuarioNome: usuarioNome,
+      acao: acao, detalhe: detalhe || ""
+    });
+    saveState();
+  }
+
+  // ================= autenticação / sessão =================
+  function usuarioAtual(){
+    if(!sessao) return null;
+    return state.usuarios.find(function(u){ return u.id === sessao.usuarioId; }) || null;
+  }
+
+  function fazerLogin(login, senha){
+    var usuario = state.usuarios.find(function(u){
+      return u.login && u.login.toLowerCase() === login.trim().toLowerCase();
+    });
+    if(!usuario){
+      return Promise.resolve({ ok:false, msg:"Login ou senha inválidos." });
+    }
+    if(usuario.status !== "ativo"){
+      return Promise.resolve({ ok:false, msg:"Este usuário está desativado. Fale com o administrador." });
+    }
+    return hashSenha(senha, usuario.senhaSalt).then(function(hash){
+      if(hash !== usuario.senhaHash){
+        return { ok:false, msg:"Login ou senha inválidos." };
+      }
+      sessao = { usuarioId: usuario.id, perfil: usuario.perfil };
+      try{ sessionStorage.setItem(SESSION_KEY, JSON.stringify(sessao)); }catch(e){}
+      addLog("Login", "Login realizado como " + usuario.perfil + ".");
+      saveState();
+      return { ok:true };
+    });
+  }
+
+  function fazerLogout(){
+    if(sessao) addLog("Logout", "Sessão encerrada.");
+    saveState();
+    sessao = null;
+    try{ sessionStorage.removeItem(SESSION_KEY); }catch(e){}
+    document.getElementById("app-shell").classList.add("hidden");
+    document.getElementById("screen-login").classList.remove("hidden");
+    document.getElementById("loginUsuario").value = "";
+    document.getElementById("loginSenha").value = "";
+    document.getElementById("loginError").textContent = "";
+  }
+
+  document.getElementById("loginForm").addEventListener("submit", function(e){
+    e.preventDefault();
+    var login = document.getElementById("loginUsuario").value;
+    var senha = document.getElementById("loginSenha").value;
+    var errEl = document.getElementById("loginError");
+    errEl.textContent = "";
+    if(!login.trim() || !senha){
+      errEl.textContent = "Preencha login e senha.";
+      return;
+    }
+    fazerLogin(login, senha).then(function(res){
+      if(!res.ok){
+        errEl.textContent = res.msg;
+        return;
+      }
+      entrarNoApp();
+    });
+  });
+
+  document.getElementById("btnLogout").addEventListener("click", fazerLogout);
+
+  // ================= shell / navegação =================
+  var NAV_ADMIN = [
+    { id:"view-admin-dashboard", icone:"📊", label:"Dashboard", render:function(){ renderAdminDashboard(); } },
+    { id:"view-admin-colaboradores", icone:"👥", label:"Colaboradores", render:function(){ renderAdminColaboradores(); } },
+    { id:"view-admin-pontos", icone:"🕒", label:"Registros de ponto", render:function(){ renderAdminPontos(); } },
+    { id:"view-admin-solicitacoes", icone:"📝", label:"Solicitações", contagem:function(){ return state.solicitacoes.filter(function(s){return s.status==="pendente";}).length; }, render:function(){ renderAdminSolicitacoes(); } },
+    { id:"view-admin-ausencias", icone:"🏖", label:"Férias e atestados", render:function(){ renderAdminAusencias(); } },
+    { id:"view-admin-relatorios", icone:"📑", label:"Relatórios", render:function(){ renderAdminRelatorios(); } },
+    { id:"view-admin-logs", icone:"🧾", label:"Logs de auditoria", render:function(){ renderAdminLogs(); } },
+    { id:"view-admin-config", icone:"⚙️", label:"Configurações", render:function(){ renderAdminConfig(); } }
+  ];
+  var NAV_COLAB = [
+    { id:"view-colab-dashboard", icone:"📊", label:"Meu painel", render:function(){ renderColabDashboard(); } },
+    { id:"view-colab-registrar", icone:"🕒", label:"Registrar ponto", render:function(){ renderColabRegistrar(); } },
+    { id:"view-colab-registros", icone:"📅", label:"Meu espelho de ponto", render:function(){ renderColabRegistros(); } },
+    { id:"view-colab-ajustes", icone:"📝", label:"Meus ajustes", contagem:function(){
+        return state.solicitacoes.filter(function(s){ return s.usuarioId===sessao.usuarioId && s.status==="pendente"; }).length;
+      }, render:function(){ renderColabAjustes(); } }
+  ];
+
+  var viewAtualId = null;
+
+  function navAtual(){ return sessao && sessao.perfil === "admin" ? NAV_ADMIN : NAV_COLAB; }
+
+  function renderSidebar(){
+    var nav = navAtual();
+    var html = "";
+    nav.forEach(function(item){
+      var count = item.contagem ? item.contagem() : 0;
+      html += '<div class="nav-item" data-view="'+item.id+'">'+
+        '<span>'+item.icone+'</span><span>'+item.label+'</span>'+
+        (count > 0 ? '<span class="badge-count">'+count+'</span>' : '') +
+      '</div>';
+    });
+    document.getElementById("sidebarNav").innerHTML = html;
+    document.querySelectorAll("#sidebarNav .nav-item").forEach(function(el){
+      el.addEventListener("click", function(){
+        irPara(el.getAttribute("data-view"));
+        document.getElementById("sidebar").classList.remove("open");
+        document.getElementById("sidebar-overlay").classList.remove("active");
+      });
+    });
+    var usuario = usuarioAtual();
+    document.getElementById("sidebarUserFooter").textContent = usuario ? (usuario.perfil === "admin" ? "Administrador" : usuario.cargo || "Colaborador") : "";
+  }
+
+  function irPara(viewId){
+    var nav = navAtual();
+    var item = nav.find(function(n){ return n.id === viewId; });
+    if(!item) item = nav[0];
+    viewAtualId = item.id;
+    document.querySelectorAll(".view").forEach(function(v){ v.classList.add("hidden"); });
+    document.getElementById(item.id).classList.remove("hidden");
+    document.getElementById("topbarTitle").textContent = item.label;
+    document.querySelectorAll("#sidebarNav .nav-item").forEach(function(el){
+      el.classList.toggle("active", el.getAttribute("data-view") === item.id);
+    });
+    item.render();
+    renderSidebar(); // atualiza contadores (ex: badge de pendências)
+    // reaplica destaque ativo após re-render do sidebar
+    document.querySelectorAll("#sidebarNav .nav-item").forEach(function(el){
+      el.classList.toggle("active", el.getAttribute("data-view") === viewAtualId);
+    });
+  }
+
+  function entrarNoApp(){
+    var usuario = usuarioAtual();
+    document.getElementById("screen-login").classList.add("hidden");
+    document.getElementById("app-shell").classList.remove("hidden");
+    document.getElementById("userNomeTopo").textContent = usuario.nome;
+    document.getElementById("userAvatar").textContent = (usuario.nome||"?").trim().slice(0,1).toUpperCase();
+    renderSidebar();
+    irPara(navAtual()[0].id);
+  }
+
+  document.getElementById("hamburger").addEventListener("click", function(){
+    document.getElementById("sidebar").classList.toggle("open");
+    document.getElementById("sidebar-overlay").classList.toggle("active");
+  });
+  document.getElementById("sidebar-overlay").addEventListener("click", function(){
+    document.getElementById("sidebar").classList.remove("open");
+    document.getElementById("sidebar-overlay").classList.remove("active");
+  });
+
+  // ================= tema claro/escuro =================
+  function aplicarTema(tema){
+    document.documentElement.setAttribute("data-theme", tema);
+    document.getElementById("btnToggleTheme").textContent = tema === "dark" ? "☀️" : "🌙";
+    try{ localStorage.setItem(THEME_KEY, tema); }catch(e){}
+  }
+  document.getElementById("btnToggleTheme").addEventListener("click", function(){
+    var atual = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+    aplicarTema(atual === "dark" ? "light" : "dark");
+  });
+
+  // ================= geolocalização / dispositivo / navegador / IP =================
+  function detectarDispositivo(){
+    var ua = navigator.userAgent || "";
+    if(/iPad|Tablet/i.test(ua)) return "Tablet";
+    if(/Mobi|Android/i.test(ua)) return "Celular";
+    return "Computador";
+  }
+
+  function detectarNavegador(){
+    var ua = navigator.userAgent || "";
+    if(/Edg\//.test(ua)) return "Microsoft Edge";
+    if(/Chrome\//.test(ua) && !/Chromium/.test(ua)) return "Google Chrome";
+    if(/Firefox\//.test(ua)) return "Mozilla Firefox";
+    if(/Safari\//.test(ua) && !/Chrome/.test(ua)) return "Safari";
+    return ua.slice(0,60) || "Navegador desconhecido";
+  }
+
+  function obterIpPublico(){
+    return fetch("https://api.ipify.org?format=json", { cache:"no-store" })
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(j){ return j && j.ip ? j.ip : "não disponível"; })
+      .catch(function(){ return "não disponível"; });
+  }
+
+  // geocodificação reversa: usa OpenStreetMap (gratuito, sem chave) por padrão;
+  // se houver uma chave do Google Maps configurada em Configurações, usa a API do Google.
+  function geocodificarReverso(lat, lng){
+    var googleKey = state.configuracoes && state.configuracoes.googleMapsApiKey;
+    if(googleKey){
+      var urlGoogle = "https://maps.googleapis.com/maps/api/geocode/json?latlng="+lat+","+lng+"&key="+encodeURIComponent(googleKey)+"&language=pt-BR";
+      return fetch(urlGoogle).then(function(r){ return r.json(); }).then(function(j){
+        if(j.status === "OK" && j.results && j.results[0]){
+          var comps = j.results[0].address_components || [];
+          function pega(tipo){ var c = comps.find(function(x){ return x.types.indexOf(tipo) !== -1; }); return c ? c.long_name : ""; }
+          return {
+            endereco: j.results[0].formatted_address || "",
+            cidade: pega("administrative_area_level_2") || pega("locality") || "",
+            estado: pega("administrative_area_level_1") || ""
+          };
+        }
+        throw new Error("google geocode falhou");
+      }).catch(function(){ return geocodificarReversoOsm(lat, lng); });
+    }
+    return geocodificarReversoOsm(lat, lng);
+  }
+
+  function geocodificarReversoOsm(lat, lng){
+    var url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat="+lat+"&lon="+lng+"&zoom=16&addressdetails=1";
+    return fetch(url, { headers: { "Accept-Language":"pt-BR" } }).then(function(r){ return r.json(); }).then(function(j){
+      var addr = j.address || {};
+      return {
+        endereco: j.display_name || "",
+        cidade: addr.city || addr.town || addr.village || addr.municipality || "",
+        estado: addr.state || ""
+      };
+    }).catch(function(){
+      return { endereco: "Endereço não pôde ser determinado", cidade: "", estado: "" };
+    });
+  }
+
+  function linkGoogleMaps(lat, lng){
+    return "https://www.google.com/maps?q=" + lat + "," + lng;
+  }
+
+  function embedMapaUrl(lat, lng){
+    var googleKey = state.configuracoes && state.configuracoes.googleMapsApiKey;
+    if(googleKey){
+      return "https://www.google.com/maps/embed/v1/view?key="+encodeURIComponent(googleKey)+"&center="+lat+","+lng+"&zoom=16";
+    }
+    // sem chave: usa o embed sem autenticação do próprio Google Maps (funciona sem API key)
+    return "https://maps.google.com/maps?q="+lat+","+lng+"&z=16&output=embed";
+  }
+
+  // captura geolocalização + dispositivo/navegador/IP. callback(dados|null, erroMsg)
+  // no MODO DE TESTE, se a localização não estiver disponível (comum ao abrir o arquivo
+  // direto no navegador), usa uma localização de exemplo para não travar o teste.
+  function localizacaoDeTeste(callback){
+    var lat = -20.3222, lng = -40.4084; // Cariacica/ES (exemplo)
+    obterIpPublico().then(function(ip){
+      callback({
+        lat: lat, lng: lng, precisao: 0,
+        endereco: "Localização de exemplo (modo de teste)", cidade: "Cariacica", estado: "ES",
+        ip: ip, dispositivo: detectarDispositivo(), navegador: detectarNavegador(),
+        timestamp: agoraIso()
+      }, null);
+    });
+  }
+
+  function capturarGeolocalizacao(callback){
+    if(!("geolocation" in navigator)){
+      if(MODO_LOCAL){ localizacaoDeTeste(callback); return; }
+      callback(null, "Este navegador não suporta geolocalização. Não é possível registrar o ponto.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(function(pos){
+      var lat = pos.coords.latitude, lng = pos.coords.longitude, precisao = pos.coords.accuracy;
+      Promise.all([ geocodificarReverso(lat, lng), obterIpPublico() ]).then(function(res){
+        var geo = res[0], ip = res[1];
+        callback({
+          lat: lat, lng: lng, precisao: Math.round(precisao || 0),
+          endereco: geo.endereco, cidade: geo.cidade, estado: geo.estado,
+          ip: ip, dispositivo: detectarDispositivo(), navegador: detectarNavegador(),
+          timestamp: agoraIso()
+        }, null);
+      });
+    }, function(err){
+      if(MODO_LOCAL){ localizacaoDeTeste(callback); return; }
+      var msg = "A localização é obrigatória para registrar o ponto. ";
+      if(err && err.code === 1) msg += "Você negou o compartilhamento de localização — permita o acesso e tente novamente.";
+      else msg += "Não foi possível obter sua localização.";
+      callback(null, msg);
+    }, { enableHighAccuracy:true, timeout:12000, maximumAge:0 });
+  }
+
+  // ================= cálculos de ponto / horas / atraso / banco de horas =================
+  function getPontoDia(usuarioId, dataIso, criarSeNaoExistir){
+    var p = state.pontos.find(function(x){ return x.usuarioId === usuarioId && x.data === dataIso; });
+    if(!p && criarSeNaoExistir){
+      p = { id: uid(), usuarioId: usuarioId, data: dataIso, entrada:null, almocoSaida:null, almocoRetorno:null, saidaFinal:null, historico:[] };
+      state.pontos.push(p);
+    }
+    return p || null;
+  }
+
+  function calcularMinutosPadrao(usuario){
+    if(!usuario || !usuario.horarioPadrao) return null;
+    var hp = usuario.horarioPadrao;
+    var e = parseHoraMin(hp.entrada), as = parseHoraMin(hp.almocoSaida), ar = parseHoraMin(hp.almocoRetorno), s = parseHoraMin(hp.saida);
+    if(e===null||s===null) return null;
+    var manha = (as!==null) ? Math.max(0, as-e) : Math.max(0, s-e);
+    var tarde = (ar!==null && s!==null) ? Math.max(0, s-ar) : 0;
+    return (as!==null && ar!==null) ? (manha+tarde) : Math.max(0, s-e);
+  }
+
+  // horas trabalhadas = (saída final − entrada) − intervalo de almoço padrão do colaborador.
+  // Como o almoço não é mais batido, o intervalo é descontado com base no horário padrão.
+  function calcularMinutosTrabalhados(ponto){
+    if(!ponto || !ponto.entrada || !ponto.saidaFinal) return 0;
+    var e = parseHoraMin(ponto.entrada.hora);
+    var s = parseHoraMin(ponto.saidaFinal.hora);
+    if(e===null || s===null) return 0;
+    var total = Math.max(0, s - e);
+    var u = state.usuarios.find(function(x){ return x.id === ponto.usuarioId; });
+    if(u && u.horarioPadrao){
+      var as = parseHoraMin(u.horarioPadrao.almocoSaida);
+      var ar = parseHoraMin(u.horarioPadrao.almocoRetorno);
+      if(as !== null && ar !== null && ar > as){
+        total = Math.max(0, total - (ar - as));
+      }
+    }
+    return total;
+  }
+
+  function calcularAtrasoMinutos(usuario, ponto){
+    if(!usuario || !usuario.horarioPadrao || !ponto || !ponto.entrada) return 0;
+    var padrao = parseHoraMin(usuario.horarioPadrao.entrada);
+    var real = parseHoraMin(ponto.entrada.hora);
+    if(padrao===null || real===null) return 0;
+    return Math.max(0, real - padrao);
+  }
+
+  function calcularBancoHorasMinutos(usuario, ponto){
+    var padrao = calcularMinutosPadrao(usuario);
+    if(padrao===null) return 0;
+    // só entra no banco de horas o dia completo (com entrada e saída final)
+    if(!(ponto && ponto.entrada && ponto.saidaFinal)) return 0;
+    return calcularMinutosTrabalhados(ponto) - padrao;
+  }
+
+  function pontoCompleto(ponto){
+    return !!(ponto && ponto.entrada && ponto.saidaFinal);
+  }
+
+  function ehDiaUtil(dataIso){
+    var d = new Date(dataIso + "T00:00:00");
+    var dia = d.getDay();
+    return dia >= 1 && dia <= 5; // segunda a sexta
+  }
+
+  // ================= período de registro / competência (16 a 15) =================
+  function isoFromDate(d){ return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate()); }
+
+  // retorna {year, month} do fechamento (dia 15) da competência que contém a data
+  function getCompetencia(dataIso){
+    var d = new Date(dataIso + "T00:00:00");
+    var dia = d.getDate(), mes = d.getMonth()+1, ano = d.getFullYear();
+    if(dia >= 16){ mes += 1; if(mes > 12){ mes = 1; ano += 1; } }
+    return { year: ano, month: mes };
+  }
+
+  // dado o mês/ano de fechamento, retorna o período: dia 16 do mês anterior a 15 do mês de fechamento
+  function getPeriodoCompetencia(year, month){
+    var start = new Date(year, month-2, 16);
+    var end = new Date(year, month-1, 15);
+    return { inicio: isoFromDate(start), fim: isoFromDate(end), start: start, end: end };
+  }
+
+  function competenciaLabel(year, month){
+    var mesIni = month === 1 ? 12 : month-1;
+    var anoIni = month === 1 ? year-1 : year;
+    return "16/"+pad2(mesIni)+"/"+anoIni+" a 15/"+pad2(month)+"/"+year;
+  }
+
+  // período da competência atual (com base na data de hoje)
+  function periodoCompetenciaAtual(){
+    var c = getCompetencia(hojeIso());
+    return getPeriodoCompetencia(c.year, c.month);
+  }
+
+  // ================= ausências (férias / atestado) =================
+  var AUSENCIA_LABEL = { ferias: "Férias", atestado: "Atestado" };
+
+  function getAusenciasColab(usuarioId){
+    return (state.ausencias || []).filter(function(a){ return a.usuarioId === usuarioId; });
+  }
+
+  // retorna a ausência (férias/atestado) que cobre a data, ou null
+  function getAusenciaDoDia(usuarioId, dataIso){
+    var lista = state.ausencias || [];
+    for(var i = 0; i < lista.length; i++){
+      var a = lista[i];
+      if(a.usuarioId === usuarioId && dataIso >= a.inicio && dataIso <= a.fim) return a;
+    }
+    return null;
+  }
+
+  // conta dias úteis cobertos por um tipo de ausência dentro de um período [ini, fim]
+  function contarDiasAusencia(usuarioId, ini, fim, tipo){
+    var count = 0;
+    var d = new Date(ini + "T00:00:00"), fimD = new Date(fim + "T00:00:00");
+    while(d <= fimD){
+      var iso = isoFromDate(d);
+      var a = getAusenciaDoDia(usuarioId, iso);
+      if(a && (!tipo || a.tipo === tipo) && ehDiaUtil(iso)) count++;
+      d.setDate(d.getDate()+1);
+    }
+    return count;
+  }
+
+  // lista os dias (iso) de um período [ini, fim]
+  function diasDoPeriodo(ini, fim){
+    var arr = [], d = new Date(ini + "T00:00:00"), fimD = new Date(fim + "T00:00:00");
+    while(d <= fimD){ arr.push(isoFromDate(d)); d.setDate(d.getDate()+1); }
+    return arr;
+  }
+
+  // ================= janta (saída final após 18:59) =================
+  function isJantaHora(horaStr){
+    var m = parseHoraMin(horaStr);
+    return m !== null && m >= 19*60; // 19:00 ou depois = após 18:59
+  }
+  function isJantaPonto(ponto){
+    return !!(ponto && ponto.saidaFinal && isJantaHora(ponto.saidaFinal.hora));
+  }
+  function contarJantas(usuarioId, ini, fim){
+    return state.pontos.filter(function(p){
+      return p.usuarioId === usuarioId && p.data >= ini && p.data <= fim && isJantaPonto(p);
+    }).length;
+  }
+
+  // ================= feriados (nacionais + estadual ES + municipal Cariacica) =================
+  function calcularDomingoPascoa(year){
+    // Algoritmo de Meeus/Jones/Butcher (calendário gregoriano)
+    var a = year % 19, b = Math.floor(year/100), c = year % 100;
+    var d = Math.floor(b/4), e = b % 4;
+    var f = Math.floor((b+8)/25), g = Math.floor((b-f+1)/3);
+    var h = (19*a + b - d - g + 15) % 30;
+    var i = Math.floor(c/4), k = c % 4;
+    var l = (32 + 2*e + 2*i - h - k) % 7;
+    var m = Math.floor((a + 11*h + 22*l) / 451);
+    var mes = Math.floor((h + l - 7*m + 114) / 31);
+    var dia = ((h + l - 7*m + 114) % 31) + 1;
+    return new Date(year, mes-1, dia);
+  }
+  function addDiasData(date, dias){ var d2 = new Date(date); d2.setDate(d2.getDate()+dias); return d2; }
+
+  var feriadosCache = {};
+  function getFeriadosDoAno(year){
+    if(feriadosCache[year]) return feriadosCache[year];
+    var pascoa = calcularDomingoPascoa(year);
+    var lista = [
+      { date: new Date(year,0,1), nome:"Confraternização Universal", nivel:"nacional" },
+      { date: addDiasData(pascoa,-48), nome:"Carnaval", nivel:"nacional (ponto facultativo)" },
+      { date: addDiasData(pascoa,-47), nome:"Carnaval", nivel:"nacional (ponto facultativo)" },
+      { date: addDiasData(pascoa,-2), nome:"Sexta-feira Santa", nivel:"nacional" },
+      { date: new Date(year,3,21), nome:"Tiradentes", nivel:"nacional" },
+      { date: new Date(year,4,1), nome:"Dia do Trabalho", nivel:"nacional" },
+      { date: addDiasData(pascoa,60), nome:"Corpus Christi", nivel:"municipal (Cariacica)" },
+      { date: new Date(year,8,7), nome:"Independência do Brasil", nivel:"nacional" },
+      { date: new Date(year,9,12), nome:"Nossa Senhora Aparecida", nivel:"nacional" },
+      { date: new Date(year,10,2), nome:"Finados", nivel:"nacional" },
+      { date: new Date(year,10,15), nome:"Proclamação da República", nivel:"nacional" },
+      { date: new Date(year,11,25), nome:"Natal", nivel:"nacional" },
+      { date: addDiasData(pascoa,8), nome:"Nossa Senhora da Penha", nivel:"estadual (ES)" },
+      { date: new Date(year,5,24), nome:"Aniversário de Cariacica / São João", nivel:"municipal (Cariacica)" }
+    ];
+    if(year >= 2024){
+      lista.push({ date: new Date(year,10,20), nome:"Consciência Negra", nivel:"nacional" });
+    } else {
+      lista.push({ date: new Date(year,10,20), nome:"Consciência Negra", nivel:"municipal (Cariacica)" });
+    }
+    feriadosCache[year] = lista;
+    return lista;
+  }
+  // aceita iso "YYYY-MM-DD" ou objeto Date; retorna o feriado (não facultativo) do dia ou null
+  function getFeriadoInfo(isoOrDate){
+    var d = (typeof isoOrDate === "string") ? new Date(isoOrDate + "T00:00:00") : isoOrDate;
+    var lista = getFeriadosDoAno(d.getFullYear());
+    for(var i = 0; i < lista.length; i++){
+      var f = lista[i];
+      if(f.date.getMonth() === d.getMonth() && f.date.getDate() === d.getDate() && f.nivel.indexOf("facultativo") === -1){
+        return f;
+      }
+    }
+    return null;
+  }
+  // lista de feriados dentro de um período (para exibir no relatório), incluindo facultativos
+  function feriadosDoPeriodo(ini, fim){
+    var out = [];
+    diasDoPeriodo(ini, fim).forEach(function(iso){
+      var d = new Date(iso + "T00:00:00");
+      var lista = getFeriadosDoAno(d.getFullYear());
+      lista.forEach(function(f){
+        if(f.date.getMonth() === d.getMonth() && f.date.getDate() === d.getDate()){
+          out.push({ iso: iso, nome: f.nome, nivel: f.nivel });
+        }
+      });
+    });
+    return out;
+  }
+
+  // registra uma marcação (entrada/almocoSaida/almocoRetorno/saidaFinal) do colaborador logado
+  function registrarMarcacao(tipo, uiCallback){
+    var usuario = usuarioAtual();
+    var dataIso = hojeIso();
+    var ponto = getPontoDia(usuario.id, dataIso, true);
+    if(ponto[tipo]){
+      showToast("Esse horário já foi registrado hoje. Use \"Solicitar ajuste\" se estiver incorreto.");
+      if(uiCallback) uiCallback();
+      return;
+    }
+    uiCallback && uiCallback("carregando");
+    capturarGeolocalizacao(function(geo, erro){
+      if(!geo){
+        showToast("⚠️ " + erro);
+        if(uiCallback) uiCallback("erro", erro);
+        return;
+      }
+      var hora = pad2(new Date().getHours()) + ":" + pad2(new Date().getMinutes());
+      var marcacao = {
+        hora: hora, lat:geo.lat, lng:geo.lng, precisao:geo.precisao,
+        endereco:geo.endereco, cidade:geo.cidade, estado:geo.estado,
+        ip:geo.ip, dispositivo:geo.dispositivo, navegador:geo.navegador,
+        timestamp: geo.timestamp
+      };
+      ponto[tipo] = marcacao;
+      ponto.historico.push({
+        campo: tipo, valorAnterior: null, valorNovo: hora,
+        alteradoPor: usuario.nome + " (registro próprio via geolocalização)",
+        dataHora: agoraIso(), motivo: "Registro de ponto"
+      });
+      // janta: saída final registrada após 18:59 gera uma janta no dia
+      var virouJanta = (tipo === "saidaFinal" && isJantaHora(hora));
+      if(virouJanta){
+        ponto.historico.push({
+          campo: "janta", valorAnterior: null, valorNovo: "1 janta",
+          alteradoPor: usuario.nome + " (automático — saída após 18:59)",
+          dataHora: agoraIso(), motivo: "Janta acrescentada (saída às " + hora + ")"
+        });
+        addLog("Janta acrescentada", usuario.nome + " — saída às " + hora + " em " + fmtDataBr(dataIso));
+      }
+      addLog("Registro de ponto", TIPOS_MARCACAO_LABEL[tipo] + " às " + hora + " — " + usuario.nome);
+      saveState();
+      showToast("✅ " + TIPOS_MARCACAO_LABEL[tipo] + " registrada às " + hora + "." + (virouJanta ? " 🍽 Janta acrescentada!" : ""));
+      if(uiCallback) uiCallback("sucesso");
+    });
+  }
+
+  // ================= modal genérico de localização =================
+  function abrirModalLocalizacao(marcacao, tituloExtra){
+    var body = document.getElementById("localizacaoBody");
+    if(!marcacao){
+      body.innerHTML = '<div class="empty-state"><div class="big-emoji">📍</div><div>Sem localização registrada.</div></div>';
+    } else {
+      body.innerHTML =
+        '<div class="geo-box">' +
+          '<div class="geo-line"><b>'+(tituloExtra||"")+'</b></div>' +
+          '<div class="geo-line">Endereço: <b>'+escapeHtml(marcacao.endereco || "—")+'</b></div>' +
+          '<div class="geo-line">Cidade/Estado: <b>'+escapeHtml(marcacao.cidade || "—")+" / "+escapeHtml(marcacao.estado || "—")+'</b></div>' +
+          '<div class="geo-line">Coordenadas: <b>'+marcacao.lat.toFixed(6)+", "+marcacao.lng.toFixed(6)+'</b> (precisão ±'+marcacao.precisao+'m)</div>' +
+          '<div class="geo-line">Dispositivo: <b>'+escapeHtml(marcacao.dispositivo||"—")+'</b> · Navegador: <b>'+escapeHtml(marcacao.navegador||"—")+'</b></div>' +
+          '<div class="geo-line">IP: <b>'+escapeHtml(marcacao.ip||"—")+'</b></div>' +
+          '<div class="geo-line"><a href="'+linkGoogleMaps(marcacao.lat,marcacao.lng)+'" target="_blank" rel="noopener">Abrir no Google Maps ↗</a></div>' +
+          '<iframe class="geo-map-embed" src="'+embedMapaUrl(marcacao.lat,marcacao.lng)+'" loading="lazy"></iframe>' +
+        '</div>';
+    }
+    document.getElementById("modalLocalizacao").classList.add("active");
+  }
+  document.getElementById("btnFecharLocalizacao").addEventListener("click", function(){
+    document.getElementById("modalLocalizacao").classList.remove("active");
+  });
+
+  function geoResumoInline(marcacao){
+    if(!marcacao) return '<span style="color:var(--text-muted);">—</span>';
+    return marcacao.hora + ' <button class="icon-btn btn-sm" data-geo-btn="1">📍</button>';
+  }
+
+  // liga automaticamente qualquer botão [data-geo-btn] renderizado dentro de um container,
+  // usando a marcação associada guardada em window.__geoRefs (indexado por posição)
+  var __geoRefsSeq = 0;
+  function attachGeoButtons(container){
+    container.querySelectorAll("[data-geo-ref]").forEach(function(btn){
+      var ref = btn.getAttribute("data-geo-ref");
+      btn.addEventListener("click", function(){
+        var marcacao = window.__geoRefs[ref];
+        abrirModalLocalizacao(marcacao ? marcacao.m : null, marcacao ? marcacao.titulo : "");
+      });
+    });
+  }
+  window.__geoRefs = {};
+  function registrarGeoRef(marcacao, titulo){
+    var key = "g" + (__geoRefsSeq++);
+    window.__geoRefs[key] = { m: marcacao, titulo: titulo };
+    return key;
+  }
+  function geoBotaoHtml(marcacao, titulo){
+    if(!marcacao) return "";
+    var key = registrarGeoRef(marcacao, titulo);
+    return ' <button class="icon-btn btn-sm" data-geo-ref="'+key+'" title="Ver localização">📍</button>';
+  }
+
+  // ================= COLABORADOR: dashboard =================
+  function renderColabDashboard(){
+    var usuario = usuarioAtual();
+    var hoje = hojeIso();
+    var ponto = getPontoDia(usuario.id, hoje, false);
+    var trabalhadoHoje = calcularMinutosTrabalhados(ponto);
+    var minhasSolic = state.solicitacoes.filter(function(s){ return s.usuarioId === usuario.id; });
+    var pendentes = minhasSolic.filter(function(s){ return s.status === "pendente"; });
+
+    // banco de horas acumulado na competência atual (16 a 15)
+    var comp = periodoCompetenciaAtual();
+    var compC = getCompetencia(hoje);
+    var meusPontos = state.pontos.filter(function(p){ return p.usuarioId === usuario.id && p.data >= comp.inicio && p.data <= comp.fim; });
+    var bancoMin = 0;
+    meusPontos.forEach(function(p){ bancoMin += calcularBancoHorasMinutos(usuario, p); });
+    var minhasAusencias = getAusenciasColab(usuario.id);
+    var ausenciaHoje = getAusenciaDoDia(usuario.id, hoje);
+
+    var html = '<div style="font-size:12.5px;color:var(--text-muted);margin-bottom:12px;">📅 Competência atual (período de registro): <b>'+competenciaLabel(compC.year, compC.month)+'</b></div>';
+    if(ausenciaHoje){
+      html += '<div class="panel" style="border-left:4px solid var(--warning);"><b>🏖 Você está em '+AUSENCIA_LABEL[ausenciaHoje.tipo]+' hoje</b> ('+fmtDataBr(ausenciaHoje.inicio)+' a '+fmtDataBr(ausenciaHoje.fim)+')'+(ausenciaHoje.observacao?' — '+escapeHtml(ausenciaHoje.observacao):'')+'</div>';
+    }
+    html += '<div class="stats-grid">' +
+      '<div class="stat-card"><div class="stat-icon">🕒</div><div class="stat-label">Horas trabalhadas hoje</div><div class="stat-value">'+fmtMinutos(trabalhadoHoje)+'</div></div>' +
+      '<div class="stat-card '+(bancoMin<0?"danger":"success")+'"><div class="stat-icon">🏦</div><div class="stat-label">Banco de horas (competência)</div><div class="stat-value">'+fmtMinutos(bancoMin)+'</div></div>' +
+      '<div class="stat-card '+(pendentes.length?"warn":"")+'"><div class="stat-icon">📝</div><div class="stat-label">Pendências</div><div class="stat-value">'+pendentes.length+'</div></div>' +
+      '<div class="stat-card"><div class="stat-icon">📅</div><div class="stat-label">Ajustes enviados</div><div class="stat-value">'+minhasSolic.length+'</div></div>' +
+    '</div>';
+
+    html += '<div class="panel"><h3>Ponto de hoje ('+fmtDataBr(hoje)+')</h3><div class="ponto-hoje-grid">';
+    TIPOS_MARCACAO.forEach(function(tipo){
+      var m = ponto ? ponto[tipo] : null;
+      html += '<div class="ponto-marcacao-card"><div class="marc-label">'+TIPOS_MARCACAO_LABEL[tipo]+'</div>' +
+        '<div class="marc-hora'+(m?"":" pendente")+'">'+(m ? m.hora : "Não registrado")+'</div></div>';
+    });
+    html += '</div></div>';
+
+    if(pendentes.length){
+      html += '<div class="panel"><h3>Minhas solicitações pendentes</h3><div class="table-wrap"><table><thead><tr><th>Tipo</th><th>Data</th><th>Horário</th><th>Status</th></tr></thead><tbody>';
+      pendentes.forEach(function(s){
+        html += '<tr><td>'+(s.tipo==="ajuste"?"Ajuste":"Regularização")+'</td><td>'+fmtDataBr(s.data)+'</td><td>'+s.horarioSolicitado+'</td><td><span class="badge badge-pendente">Pendente</span></td></tr>';
+      });
+      html += '</tbody></table></div></div>';
+    }
+
+    if(minhasAusencias.length){
+      html += '<div class="panel"><h3>Minhas férias e atestados</h3><div class="table-wrap"><table><thead><tr><th>Tipo</th><th>Início</th><th>Fim</th><th>Observação</th></tr></thead><tbody>';
+      minhasAusencias.slice().sort(function(a,b){ return b.inicio.localeCompare(a.inicio); }).forEach(function(a){
+        html += '<tr><td>'+(a.tipo==="ferias"?"🏖 Férias":"📋 Atestado")+'</td><td>'+fmtDataBr(a.inicio)+'</td><td>'+fmtDataBr(a.fim)+'</td><td>'+escapeHtml(a.observacao||"—")+'</td></tr>';
+      });
+      html += '</tbody></table></div></div>';
+    }
+
+    document.getElementById("view-colab-dashboard").innerHTML = html;
+  }
+
+  // ================= COLABORADOR: registrar ponto =================
+  function renderColabRegistrar(){
+    var usuario = usuarioAtual();
+    var hoje = hojeIso();
+    var ponto = getPontoDia(usuario.id, hoje, false);
+    var html = '<div class="panel"><h3>Registrar ponto — '+fmtDataBr(hoje)+'</h3>' +
+      '<p style="font-size:12.5px;color:var(--text-muted);">A localização é capturada automaticamente e é obrigatória para registrar qualquer marcação.</p>' +
+      '<div class="ponto-hoje-grid" id="registrarGrid"></div>' +
+      '<div id="registrarStatus" style="margin-top:10px;font-size:12.5px;"></div>' +
+    '</div>';
+    document.getElementById("view-colab-registrar").innerHTML = html;
+
+    var grid = document.getElementById("registrarGrid");
+    TIPOS_MARCACAO.forEach(function(tipo){
+      var m = ponto ? ponto[tipo] : null;
+      var card = document.createElement("div");
+      card.className = "ponto-marcacao-card";
+      card.innerHTML = '<div class="marc-label">'+TIPOS_MARCACAO_LABEL[tipo]+'</div>' +
+        '<div class="marc-hora'+(m?"":" pendente")+'">'+(m ? m.hora : "Não registrado")+'</div>';
+      var btn = document.createElement("button");
+      btn.className = "btn btn-primary btn-sm";
+      if(m){
+        btn.textContent = "Registrado";
+        btn.disabled = true;
+        btn.className = "btn btn-secondary btn-sm";
+      } else {
+        btn.textContent = "Registrar agora";
+        btn.addEventListener("click", function(){
+          btn.disabled = true;
+          btn.textContent = "Obtendo localização...";
+          registrarMarcacao(tipo, function(status){
+            if(status === "erro"){
+              btn.disabled = false;
+              btn.textContent = "Registrar agora";
+            } else if(status === "sucesso"){
+              renderColabRegistrar();
+              renderSidebar();
+            }
+          });
+        });
+      }
+      card.appendChild(btn);
+      grid.appendChild(card);
+    });
+  }
+
+  // ================= COLABORADOR: espelho de ponto (histórico) =================
+  // ---------- gerador compartilhado do espelho detalhado (mês completo, dia a dia) ----------
+  // situação textual de um dia (feriado / férias / atestado / janta / falta)
+  function situacaoDoDia(usuario, iso, ponto){
+    var partes = [];
+    var feriado = getFeriadoInfo(iso);
+    var feriadoFacult = null;
+    if(!feriado){
+      // procura facultativo (ex: carnaval) só para exibição
+      var d0 = new Date(iso + "T00:00:00");
+      getFeriadosDoAno(d0.getFullYear()).forEach(function(f){
+        if(f.date.getMonth()===d0.getMonth() && f.date.getDate()===d0.getDate() && f.nivel.indexOf("facultativo")!==-1) feriadoFacult = f;
+      });
+    }
+    var aus = getAusenciaDoDia(usuario.id, iso);
+    if(feriado) partes.push('<span class="badge badge-admin">🎉 '+escapeHtml(feriado.nome)+'</span>');
+    else if(feriadoFacult) partes.push('<span class="badge badge-colaborador">🎉 '+escapeHtml(feriadoFacult.nome)+' (facultativo)</span>');
+    if(aus) partes.push(aus.tipo==="ferias" ? '<span class="badge badge-admin">🏖 Férias</span>' : '<span class="badge badge-pendente">📋 Atestado</span>');
+    if(isJantaPonto(ponto)) partes.push('<span class="badge" style="background:#fde68a;color:#92400e;">🍽 Janta</span>');
+    var d = new Date(iso + "T00:00:00");
+    var fimDeSemana = (d.getDay()===0 || d.getDay()===6);
+    if(partes.length===0 && fimDeSemana) partes.push('<span style="color:var(--text-muted);">Fim de semana</span>');
+    return partes.join(" ");
+  }
+
+  function totaisPeriodoColab(usuario, ini, fim){
+    var totalMin = 0, totalJantas = 0, diasFerias = 0, diasAtestado = 0, faltas = 0, feriadosCount = 0;
+    diasDoPeriodo(ini, fim).forEach(function(iso){
+      var ponto = state.pontos.find(function(p){ return p.usuarioId===usuario.id && p.data===iso; });
+      var aus = getAusenciaDoDia(usuario.id, iso);
+      var feriado = getFeriadoInfo(iso);
+      if(ponto){ totalMin += calcularMinutosTrabalhados(ponto); if(isJantaPonto(ponto)) totalJantas++; }
+      if(aus && aus.tipo==="ferias" && ehDiaUtil(iso)) diasFerias++;
+      if(aus && aus.tipo==="atestado" && ehDiaUtil(iso)) diasAtestado++;
+      if(feriado && ehDiaUtil(iso)) feriadosCount++;
+      if(usuario.horarioPadrao && ehDiaUtil(iso) && iso < hojeIso() && !ponto && !aus && !feriado) faltas++;
+    });
+    return { totalMin:totalMin, totalJantas:totalJantas, diasFerias:diasFerias, diasAtestado:diasAtestado, faltas:faltas, feriados:feriadosCount };
+  }
+
+  // linhas <tr> do espelho detalhado. comGeo=true adiciona botões de localização (só na tela)
+  function linhasEspelhoDetalhado(usuario, ini, fim, comGeo){
+    var linhas = "";
+    diasDoPeriodo(ini, fim).forEach(function(iso){
+      var d = new Date(iso + "T00:00:00");
+      var ponto = state.pontos.find(function(p){ return p.usuarioId===usuario.id && p.data===iso; });
+      var feriado = getFeriadoInfo(iso);
+      var fimDeSemana = (d.getDay()===0 || d.getDay()===6);
+      var bg = feriado ? ' style="background:var(--warning-light);"' : (fimDeSemana ? ' style="background:var(--bg);"' : '');
+      function cel(m, label){
+        if(!m) return '<span style="color:var(--text-muted);">—</span>';
+        return m.hora + (comGeo ? geoBotaoHtml(m, label+" às "+m.hora) : "");
+      }
+      var horas = ponto ? fmtMinutos(calcularMinutosTrabalhados(ponto)) : "—";
+      linhas += '<tr'+bg+'>' +
+        '<td>'+fmtDataBr(iso)+'</td>' +
+        '<td>'+DIAS_SEMANA_CURTO[d.getDay()]+'</td>' +
+        '<td>'+cel(ponto?ponto.entrada:null,"Entrada")+'</td>' +
+        '<td>'+cel(ponto?ponto.saidaFinal:null,"Saída final")+'</td>' +
+        '<td>'+horas+'</td>' +
+        '<td>'+situacaoDoDia(usuario, iso, ponto)+'</td>' +
+      '</tr>';
+    });
+    return linhas;
+  }
+
+  var colabCompetVista = null; // {year, month} da competência exibida no espelho
+
+  function renderColabRegistros(){
+    var usuario = usuarioAtual();
+    if(!colabCompetVista) colabCompetVista = getCompetencia(hojeIso());
+    var periodo = getPeriodoCompetencia(colabCompetVista.year, colabCompetVista.month);
+    var totais = totaisPeriodoColab(usuario, periodo.inicio, periodo.fim);
+    var minhasAusencias = getAusenciasColab(usuario.id).filter(function(a){ return a.fim >= periodo.inicio && a.inicio <= periodo.fim; });
+
+    var html = '<div class="panel"><div class="panel-head"><h3 style="margin:0;">Meu espelho de ponto</h3>' +
+      '<div style="display:flex;gap:8px;align-items:center;">' +
+        '<button class="icon-btn" id="btnCompetAnterior">‹</button>' +
+        '<span style="font-size:12.5px;">'+competenciaLabel(colabCompetVista.year, colabCompetVista.month)+'</span>' +
+        '<button class="icon-btn" id="btnCompetProxima">›</button>' +
+        '<button class="icon-btn" id="btnExportarMeuPdf">🖨 Baixar PDF (mês completo)</button>' +
+      '</div></div>';
+
+    html += '<div class="table-wrap"><table><thead><tr><th>Data</th><th>Dia</th><th>Entrada</th><th>Saída final</th><th>Horas</th><th>Situação</th></tr></thead><tbody>' +
+      linhasEspelhoDetalhado(usuario, periodo.inicio, periodo.fim, true) +
+      '</tbody></table></div>';
+
+    html += '<div class="stats-grid" style="margin-top:16px;">' +
+      statCard("⏱","Total de horas",fmtMinutos(totais.totalMin),"") +
+      statCard("🍽","Jantas no período",totais.totalJantas,"") +
+      statCard("🏖","Dias de férias",totais.diasFerias,"") +
+      statCard("📋","Dias de atestado",totais.diasAtestado,"") +
+    '</div>';
+
+    if(minhasAusencias.length){
+      html += '<div class="panel"><h3>Férias e atestados no período</h3><div class="table-wrap"><table><thead><tr><th>Tipo</th><th>Período</th><th>Observação</th></tr></thead><tbody>';
+      minhasAusencias.forEach(function(a){
+        html += '<tr><td>'+(a.tipo==="ferias"?"🏖 Férias":"📋 Atestado")+'</td><td>'+fmtDataBr(a.inicio)+' a '+fmtDataBr(a.fim)+'</td><td>'+escapeHtml(a.observacao||"—")+'</td></tr>';
+      });
+      html += '</tbody></table></div></div>';
+    }
+
+    html += '</div>';
+    document.getElementById("view-colab-registros").innerHTML = html;
+    attachGeoButtons(document.getElementById("view-colab-registros"));
+
+    document.getElementById("btnCompetAnterior").addEventListener("click", function(){
+      colabCompetVista.month -= 1; if(colabCompetVista.month < 1){ colabCompetVista.month = 12; colabCompetVista.year -= 1; }
+      renderColabRegistros();
+    });
+    document.getElementById("btnCompetProxima").addEventListener("click", function(){
+      colabCompetVista.month += 1; if(colabCompetVista.month > 12){ colabCompetVista.month = 1; colabCompetVista.year += 1; }
+      renderColabRegistros();
+    });
+    document.getElementById("btnExportarMeuPdf").addEventListener("click", function(){
+      exportarEspelhoPdf(usuario, periodo, colabCompetVista);
+    });
+  }
+
+  function geoResumoRef(marcacao){
+    if(!marcacao) return '<span style="color:var(--text-muted);">—</span>';
+    return marcacao.hora + geoBotaoHtml(marcacao, "Marcação às " + marcacao.hora);
+  }
+
+  // ================= COLABORADOR: ajustes/regularizações =================
+  function renderColabAjustes(){
+    var usuario = usuarioAtual();
+    var minhas = state.solicitacoes.filter(function(s){ return s.usuarioId === usuario.id; })
+      .sort(function(a,b){ return b.dataSolicitacao.localeCompare(a.dataSolicitacao); });
+
+    var html = '<div class="panel"><div class="panel-head"><h3 style="margin:0;">Meus ajustes e regularizações</h3>' +
+      '<div style="display:flex;gap:8px;"><button class="icon-btn" id="btnAbrirAjuste">✏️ Solicitar ajuste</button>' +
+      '<button class="icon-btn" id="btnAbrirRegul">➕ Solicitar regularização</button></div></div>';
+
+    if(minhas.length === 0){
+      html += '<div class="empty-state"><div class="big-emoji">📝</div><div>Nenhuma solicitação enviada ainda.</div></div>';
+    } else {
+      html += '<div class="table-wrap"><table><thead><tr><th>Tipo</th><th>Data</th><th>Marcação</th><th>Horário pedido</th><th>Status</th><th>Enviado em</th></tr></thead><tbody>';
+      minhas.forEach(function(s){
+        html += '<tr><td>'+(s.tipo==="ajuste"?"Ajuste":"Regularização")+'</td><td>'+fmtDataBr(s.data)+'</td><td>'+TIPOS_MARCACAO_LABEL[s.tipoRegistro]+'</td>' +
+          '<td>'+s.horarioSolicitado+'</td><td><span class="badge badge-'+s.status+'">'+labelStatus(s.status)+'</span></td>' +
+          '<td>'+fmtDataHoraBr(s.dataSolicitacao)+'</td></tr>';
+      });
+      html += '</tbody></table></div>';
+    }
+    html += '</div>';
+    document.getElementById("view-colab-ajustes").innerHTML = html;
+
+    document.getElementById("btnAbrirAjuste").addEventListener("click", abrirModalAjuste);
+    document.getElementById("btnAbrirRegul").addEventListener("click", abrirModalRegularizacao);
+  }
+
+  function labelStatus(s){
+    return s === "pendente" ? "Pendente" : (s === "aprovado" ? "Aprovado" : "Reprovado");
+  }
+
+  // ---- modal: solicitar ajuste ----
+  function abrirModalAjuste(){
+    document.getElementById("inAjusteData").value = hojeIso();
+    document.getElementById("inAjusteTipo").value = "entrada";
+    document.getElementById("inAjusteHorario").value = "";
+    document.getElementById("inAjusteMotivo").value = "";
+    document.getElementById("erroAjuste").textContent = "";
+    document.getElementById("modalAjuste").classList.add("active");
+  }
+  document.getElementById("btnCancelAjuste").addEventListener("click", function(){
+    document.getElementById("modalAjuste").classList.remove("active");
+  });
+  document.getElementById("btnEnviarAjuste").addEventListener("click", function(){
+    var usuario = usuarioAtual();
+    var data = document.getElementById("inAjusteData").value;
+    var tipo = document.getElementById("inAjusteTipo").value;
+    var horario = document.getElementById("inAjusteHorario").value;
+    var motivo = document.getElementById("inAjusteMotivo").value.trim();
+    var err = document.getElementById("erroAjuste");
+    if(!data || !horario || !motivo){ err.textContent = "Preencha data, horário e motivo."; return; }
+    var pontoExistente = getPontoDia(usuario.id, data, false);
+    var horarioOriginal = pontoExistente && pontoExistente[tipo] ? pontoExistente[tipo].hora : null;
+    state.solicitacoes.push({
+      id: uid(), usuarioId: usuario.id, tipo:"ajuste", data:data, tipoRegistro:tipo,
+      horarioSolicitado:horario, horarioOriginal:horarioOriginal, motivo:motivo,
+      status:"pendente", dataSolicitacao: agoraIso(), dataAprovacao:null, adminId:null, parecer:null
+    });
+    addLog("Solicitação de ajuste", usuario.nome + " solicitou ajuste de " + TIPOS_MARCACAO_LABEL[tipo] + " em " + fmtDataBr(data));
+    saveState();
+    document.getElementById("modalAjuste").classList.remove("active");
+    showToast("Solicitação de ajuste enviada. Aguarde a aprovação do administrador.");
+    renderColabAjustes();
+    renderSidebar();
+  });
+
+  // ---- modal: solicitar regularização ----
+  function abrirModalRegularizacao(){
+    document.getElementById("inRegulData").value = hojeIso();
+    document.getElementById("inRegulTipo").value = "entrada";
+    document.getElementById("inRegulHorario").value = "";
+    document.getElementById("inRegulMotivo").value = "";
+    document.getElementById("erroRegul").textContent = "";
+    document.getElementById("modalRegularizacao").classList.add("active");
+  }
+  document.getElementById("btnCancelRegul").addEventListener("click", function(){
+    document.getElementById("modalRegularizacao").classList.remove("active");
+  });
+  document.getElementById("btnEnviarRegul").addEventListener("click", function(){
+    var usuario = usuarioAtual();
+    var data = document.getElementById("inRegulData").value;
+    var tipo = document.getElementById("inRegulTipo").value;
+    var horario = document.getElementById("inRegulHorario").value;
+    var motivo = document.getElementById("inRegulMotivo").value.trim();
+    var err = document.getElementById("erroRegul");
+    if(!data || !horario || !motivo){ err.textContent = "Preencha data, horário e justificativa."; return; }
+    state.solicitacoes.push({
+      id: uid(), usuarioId: usuario.id, tipo:"regularizacao", data:data, tipoRegistro:tipo,
+      horarioSolicitado:horario, horarioOriginal:null, motivo:motivo,
+      status:"pendente", dataSolicitacao: agoraIso(), dataAprovacao:null, adminId:null, parecer:null
+    });
+    addLog("Solicitação de regularização", usuario.nome + " solicitou regularização de " + TIPOS_MARCACAO_LABEL[tipo] + " em " + fmtDataBr(data));
+    saveState();
+    document.getElementById("modalRegularizacao").classList.remove("active");
+    showToast("Solicitação de regularização enviada. Aguarde a aprovação do administrador.");
+    renderColabAjustes();
+    renderSidebar();
+  });
+
+  // ================= ADMIN: dashboard =================
+  function renderAdminDashboard(){
+    var colaboradores = state.usuarios.filter(function(u){ return u.perfil === "colaborador"; });
+    var ativos = colaboradores.filter(function(u){ return u.status === "ativo"; });
+    var hoje = hojeIso();
+    var pontosHoje = state.pontos.filter(function(p){ return p.data === hoje; });
+    var pendentes = state.solicitacoes.filter(function(s){ return s.status === "pendente"; });
+
+    var horasHojeMin = 0, atrasos = 0, faltas = 0, bancoMesMin = 0, emAusencia = 0;
+    var comp = periodoCompetenciaAtual();
+
+    ativos.forEach(function(u){
+      var pontoHoje = pontosHoje.find(function(p){ return p.usuarioId === u.id; });
+      horasHojeMin += calcularMinutosTrabalhados(pontoHoje);
+      atrasos += calcularAtrasoMinutos(u, pontoHoje) > 0 ? 1 : 0;
+      var ausenciaHoje = getAusenciaDoDia(u.id, hoje);
+      if(ausenciaHoje) emAusencia += 1;
+      if(u.horarioPadrao && ehDiaUtil(hoje) && !pontoHoje && !ausenciaHoje) faltas += 1;
+      var meusPontosComp = state.pontos.filter(function(p){ return p.usuarioId === u.id && p.data >= comp.inicio && p.data <= comp.fim; });
+      meusPontosComp.forEach(function(p){ bancoMesMin += calcularBancoHorasMinutos(u, p); });
+    });
+
+    var html = '<div style="font-size:12.5px;color:var(--text-muted);margin-bottom:12px;">📅 Competência atual (período de registro): <b>'+competenciaLabel(getCompetencia(hoje).year, getCompetencia(hoje).month)+'</b></div>';
+    html += '<div class="stats-grid">' +
+      statCard("👥","Funcionários",colaboradores.length,"") +
+      statCard("✅","Funcionários ativos",ativos.length,"success") +
+      statCard("🕒","Registros hoje",pontosHoje.length,"") +
+      statCard("📝","Pendências de aprovação",pendentes.length, pendentes.length ? "warn" : "") +
+      statCard("⏱","Horas trabalhadas hoje",fmtMinutos(horasHojeMin),"") +
+      statCard("⏰","Atrasos hoje",atrasos, atrasos ? "warn" : "") +
+      statCard("🚫","Faltas hoje",faltas, faltas ? "danger" : "") +
+      statCard("🏖","Em férias/atestado hoje",emAusencia,"") +
+      statCard("🏦","Banco de horas (competência)",fmtMinutos(bancoMesMin), bancoMesMin<0 ? "danger":"success") +
+    '</div>';
+
+    html += '<div class="panel"><h3>Solicitações por colaborador (pendentes)</h3>';
+    if(pendentes.length === 0){
+      html += '<div class="empty-state" style="padding:20px;"><div class="big-emoji">✅</div><div>Nenhuma pendência no momento.</div></div>';
+    } else {
+      var porColab = {};
+      pendentes.forEach(function(s){ porColab[s.usuarioId] = (porColab[s.usuarioId]||0)+1; });
+      html += '<div class="table-wrap"><table><thead><tr><th>Colaborador</th><th>Pendências</th></tr></thead><tbody>';
+      Object.keys(porColab).forEach(function(uidKey){
+        var u = state.usuarios.find(function(x){ return x.id === uidKey; });
+        html += '<tr><td>'+escapeHtml(u?u.nome:"Colaborador removido")+'</td><td>'+porColab[uidKey]+'</td></tr>';
+      });
+      html += '</tbody></table></div>';
+    }
+    html += '</div>';
+
+    html += '<div class="panel"><h3>Registros de hoje</h3>';
+    if(pontosHoje.length === 0){
+      html += '<div class="empty-state" style="padding:20px;"><div class="big-emoji">🕒</div><div>Ninguém registrou ponto hoje ainda.</div></div>';
+    } else {
+      html += '<div class="table-wrap"><table><thead><tr><th>Colaborador</th><th>Entrada</th><th>Saída final</th></tr></thead><tbody>';
+      pontosHoje.forEach(function(p){
+        var u = state.usuarios.find(function(x){ return x.id === p.usuarioId; });
+        html += '<tr><td>'+escapeHtml(u?u.nome:"Colaborador removido")+'</td>' +
+          '<td>'+geoResumoRef(p.entrada)+'</td><td>'+geoResumoRef(p.saidaFinal)+'</td></tr>';
+      });
+      html += '</tbody></table></div>';
+    }
+    html += '</div>';
+
+    document.getElementById("view-admin-dashboard").innerHTML = html;
+    attachGeoButtons(document.getElementById("view-admin-dashboard"));
+  }
+
+  function statCard(icone, label, valor, classe){
+    return '<div class="stat-card '+(classe||"")+'"><div class="stat-icon">'+icone+'</div>' +
+      '<div class="stat-label">'+label+'</div><div class="stat-value">'+valor+'</div></div>';
+  }
+
+  // ================= ADMIN: colaboradores (CRUD + credenciais) =================
+  var editandoColaboradorId = null;
+  var credenciaisUsuarioId = null;
+
+  function renderAdminColaboradores(){
+    var colaboradores = state.usuarios.filter(function(u){ return u.perfil === "colaborador"; });
+    var html = '<div class="panel"><div class="panel-head"><h3 style="margin:0;">Colaboradores</h3>' +
+      '<button class="btn btn-primary btn-sm" id="btnNovoColaborador">+ Novo colaborador</button></div>';
+
+    if(colaboradores.length === 0){
+      html += '<div class="empty-state"><div class="big-emoji">👥</div><div>Nenhum colaborador cadastrado.</div></div></div>';
+      document.getElementById("view-admin-colaboradores").innerHTML = html;
+      document.getElementById("btnNovoColaborador").addEventListener("click", function(){ abrirModalColaborador(null); });
+      return;
+    }
+
+    html += '<div class="table-wrap"><table><thead><tr><th>Nome</th><th>Cargo</th><th>Login</th><th>Status</th><th style="width:260px;">Ações</th></tr></thead><tbody>';
+    colaboradores.forEach(function(u){
+      html += '<tr>' +
+        '<td>'+escapeHtml(u.nome)+'</td>' +
+        '<td>'+escapeHtml(u.cargo||"—")+'</td>' +
+        '<td>'+(u.login ? escapeHtml(u.login) : '<span style="color:var(--text-muted);">sem login</span>')+'</td>' +
+        '<td><span class="badge badge-'+(u.status==="ativo"?"ativo":"inativo")+'">'+(u.status==="ativo"?"Ativo":"Inativo")+'</span></td>' +
+        '<td>' +
+          '<button class="icon-btn btn-sm" data-action="edit" data-id="'+u.id+'" title="Editar">✎</button> ' +
+          '<button class="icon-btn btn-sm" data-action="cred" data-id="'+u.id+'" title="'+(u.login?"Resetar senha":"Criar login e senha")+'">🔑</button> ' +
+          '<button class="icon-btn btn-sm" data-action="toggle" data-id="'+u.id+'" title="'+(u.status==="ativo"?"Desativar":"Ativar")+'">'+(u.status==="ativo"?"⏸":"▶")+'</button> ' +
+          '<button class="icon-btn btn-sm" data-action="delete" data-id="'+u.id+'" title="Excluir">🗑</button>' +
+        '</td></tr>';
+    });
+    html += '</tbody></table></div></div>';
+    document.getElementById("view-admin-colaboradores").innerHTML = html;
+
+    document.getElementById("btnNovoColaborador").addEventListener("click", function(){ abrirModalColaborador(null); });
+    document.querySelectorAll('#view-admin-colaboradores [data-action="edit"]').forEach(function(btn){
+      btn.addEventListener("click", function(){ abrirModalColaborador(btn.getAttribute("data-id")); });
+    });
+    document.querySelectorAll('#view-admin-colaboradores [data-action="cred"]').forEach(function(btn){
+      btn.addEventListener("click", function(){ abrirModalCredenciais(btn.getAttribute("data-id")); });
+    });
+    document.querySelectorAll('#view-admin-colaboradores [data-action="toggle"]').forEach(function(btn){
+      btn.addEventListener("click", function(){
+        var u = state.usuarios.find(function(x){ return x.id === btn.getAttribute("data-id"); });
+        u.status = u.status === "ativo" ? "inativo" : "ativo";
+        addLog("Status de colaborador alterado", u.nome + " agora está " + u.status + ".");
+        saveState();
+        showToast(u.nome + " agora está " + (u.status==="ativo"?"ativo":"inativo") + ".");
+        renderAdminColaboradores();
+      });
+    });
+    document.querySelectorAll('#view-admin-colaboradores [data-action="delete"]').forEach(function(btn){
+      btn.addEventListener("click", function(){
+        var id = btn.getAttribute("data-id");
+        var u = state.usuarios.find(function(x){ return x.id === id; });
+        abrirConfirm("Excluir colaborador", "Tem certeza que deseja excluir " + u.nome + "? O histórico de pontos dele será mantido para fins de auditoria.", function(){
+          state.usuarios = state.usuarios.filter(function(x){ return x.id !== id; });
+          addLog("Exclusão de colaborador", u.nome + " foi excluído.");
+          saveState();
+          showToast("Colaborador excluído.");
+          renderAdminColaboradores();
+        });
+      });
+    });
+  }
+
+  function abrirModalColaborador(id){
+    editandoColaboradorId = id;
+    document.getElementById("erroColaborador").textContent = "";
+    if(id){
+      var u = state.usuarios.find(function(x){ return x.id === id; });
+      document.getElementById("modalColaboradorTitulo").textContent = "Editar colaborador";
+      document.getElementById("inColabNome").value = u.nome;
+      document.getElementById("inColabCpf").value = u.cpf || "";
+      document.getElementById("inColabCargo").value = u.cargo || "";
+      document.getElementById("inColabEmail").value = u.email || "";
+      var hp = u.horarioPadrao || {};
+      document.getElementById("inColabHorEntrada").value = hp.entrada || "";
+      document.getElementById("inColabHorAlmocoSaida").value = hp.almocoSaida || "";
+      document.getElementById("inColabHorAlmocoRetorno").value = hp.almocoRetorno || "";
+      document.getElementById("inColabHorSaida").value = hp.saida || "";
+    } else {
+      document.getElementById("modalColaboradorTitulo").textContent = "Novo colaborador";
+      ["inColabNome","inColabCpf","inColabCargo","inColabEmail","inColabHorEntrada","inColabHorAlmocoSaida","inColabHorAlmocoRetorno","inColabHorSaida"].forEach(function(elId){
+        document.getElementById(elId).value = "";
+      });
+    }
+    document.getElementById("modalColaborador").classList.add("active");
+  }
+  document.getElementById("btnCancelColaborador").addEventListener("click", function(){
+    document.getElementById("modalColaborador").classList.remove("active");
+  });
+  document.getElementById("btnSalvarColaborador").addEventListener("click", function(){
+    var nome = document.getElementById("inColabNome").value.trim();
+    var err = document.getElementById("erroColaborador");
+    if(!nome){ err.textContent = "Informe o nome do colaborador."; return; }
+    var horarioPadrao = null;
+    var e = document.getElementById("inColabHorEntrada").value, s = document.getElementById("inColabHorSaida").value;
+    if(e && s){
+      horarioPadrao = {
+        entrada: e, saida: s,
+        almocoSaida: document.getElementById("inColabHorAlmocoSaida").value || null,
+        almocoRetorno: document.getElementById("inColabHorAlmocoRetorno").value || null
+      };
+    }
+    var dados = {
+      nome: nome,
+      cpf: document.getElementById("inColabCpf").value.trim(),
+      cargo: document.getElementById("inColabCargo").value.trim(),
+      email: document.getElementById("inColabEmail").value.trim(),
+      horarioPadrao: horarioPadrao
+    };
+    if(editandoColaboradorId){
+      var u = state.usuarios.find(function(x){ return x.id === editandoColaboradorId; });
+      Object.assign(u, dados);
+      addLog("Edição de colaborador", u.nome + " foi atualizado.");
+      showToast("Colaborador atualizado.");
+    } else {
+      var novo = Object.assign({
+        id: uid(), login:null, senhaHash:null, senhaSalt:null,
+        perfil:"colaborador", status:"ativo", criadoEm: agoraIso()
+      }, dados);
+      state.usuarios.push(novo);
+      addLog("Cadastro de colaborador", novo.nome + " foi cadastrado.");
+      showToast("Colaborador cadastrado. Não esqueça de criar o login e senha dele.");
+    }
+    saveState();
+    document.getElementById("modalColaborador").classList.remove("active");
+    renderAdminColaboradores();
+  });
+
+  function abrirModalCredenciais(id){
+    credenciaisUsuarioId = id;
+    var u = state.usuarios.find(function(x){ return x.id === id; });
+    var reset = !!u.login;
+    document.getElementById("modalCredenciaisTitulo").textContent = reset ? "Resetar senha" : "Criar login e senha";
+    document.getElementById("modalCredenciaisSub").textContent = "Colaborador: " + u.nome;
+    document.getElementById("inCredLogin").value = u.login || sugerirLogin(u.nome);
+    document.getElementById("inCredLogin").disabled = reset;
+    document.getElementById("inCredSenha").value = "";
+    document.getElementById("erroCredenciais").textContent = "";
+    document.getElementById("modalCredenciais").classList.add("active");
+  }
+  function sugerirLogin(nome){
+    return nome.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z\s]/g,"").trim().split(/\s+/).slice(0,2).join(".");
+  }
+  document.getElementById("btnCancelCredenciais").addEventListener("click", function(){
+    document.getElementById("modalCredenciais").classList.remove("active");
+  });
+  document.getElementById("btnSalvarCredenciais").addEventListener("click", function(){
+    var login = document.getElementById("inCredLogin").value.trim();
+    var senha = document.getElementById("inCredSenha").value;
+    var err = document.getElementById("erroCredenciais");
+    if(!login || !senha){ err.textContent = "Preencha login e senha."; return; }
+    if(senha.length < 4){ err.textContent = "A senha deve ter ao menos 4 caracteres."; return; }
+    var duplicado = state.usuarios.find(function(x){ return x.id !== credenciaisUsuarioId && x.login && x.login.toLowerCase() === login.toLowerCase(); });
+    if(duplicado){ err.textContent = "Já existe um usuário com esse login."; return; }
+    var u = state.usuarios.find(function(x){ return x.id === credenciaisUsuarioId; });
+    var eraNovo = !u.login;
+    var salt = gerarSalt();
+    hashSenha(senha, salt).then(function(hash){
+      u.login = login; u.senhaHash = hash; u.senhaSalt = salt;
+      addLog(eraNovo ? "Login criado" : "Senha resetada", "Para o colaborador " + u.nome + " (login: " + login + ")");
+      saveState();
+      document.getElementById("modalCredenciais").classList.remove("active");
+      showToast(eraNovo ? "Login e senha criados." : "Senha resetada com sucesso.");
+      renderAdminColaboradores();
+    });
+  });
+
+  // ---- confirmação genérica ----
+  var confirmCallback = null;
+  function abrirConfirm(titulo, texto, callback){
+    document.getElementById("confirmTitulo").textContent = titulo;
+    document.getElementById("confirmTexto").textContent = texto;
+    confirmCallback = callback;
+    document.getElementById("modalConfirm").classList.add("active");
+  }
+  document.getElementById("btnCancelConfirm").addEventListener("click", function(){
+    document.getElementById("modalConfirm").classList.remove("active");
+    confirmCallback = null;
+  });
+  document.getElementById("btnConfirmOk").addEventListener("click", function(){
+    document.getElementById("modalConfirm").classList.remove("active");
+    if(confirmCallback) confirmCallback();
+    confirmCallback = null;
+  });
+
+  // ================= ADMIN: registros de ponto (visão geral + ajuste manual) =================
+  function renderAdminPontos(){
+    var colaboradores = state.usuarios.filter(function(u){ return u.perfil === "colaborador"; });
+    var html = '<div class="panel"><h3>Registros de ponto</h3>' +
+      '<div class="filters-row">' +
+        '<select id="filtroPontoColab"><option value="">Todos os colaboradores</option>' +
+          colaboradores.map(function(u){ return '<option value="'+u.id+'">'+escapeHtml(u.nome)+'</option>'; }).join("") +
+        '</select>' +
+        '<input type="date" id="filtroPontoInicio">' +
+        '<input type="date" id="filtroPontoFim">' +
+        '<select id="filtroPontoSituacao">' +
+          '<option value="">Todas as situações</option>' +
+          '<option value="completo">Completo</option>' +
+          '<option value="incompleto">Incompleto</option>' +
+          '<option value="atraso">Com atraso</option>' +
+        '</select>' +
+        '<button class="btn btn-secondary btn-sm" id="btnFiltrarPontos">Filtrar</button>' +
+      '</div>' +
+      '<div id="pontosTableWrap"></div>' +
+    '</div>';
+    document.getElementById("view-admin-pontos").innerHTML = html;
+
+    var comp = periodoCompetenciaAtual();
+    document.getElementById("filtroPontoInicio").value = comp.inicio;
+    document.getElementById("filtroPontoFim").value = comp.fim;
+
+    function aplicarFiltro(){
+      var colabId = document.getElementById("filtroPontoColab").value;
+      var ini = document.getElementById("filtroPontoInicio").value;
+      var fim = document.getElementById("filtroPontoFim").value;
+      var situacao = document.getElementById("filtroPontoSituacao").value;
+      var lista = state.pontos.filter(function(p){
+        if(colabId && p.usuarioId !== colabId) return false;
+        if(ini && p.data < ini) return false;
+        if(fim && p.data > fim) return false;
+        return true;
+      }).sort(function(a,b){ return b.data.localeCompare(a.data); });
+
+      if(situacao){
+        lista = lista.filter(function(p){
+          var u = state.usuarios.find(function(x){ return x.id === p.usuarioId; });
+          if(situacao === "completo") return pontoCompleto(p);
+          if(situacao === "incompleto") return !pontoCompleto(p);
+          if(situacao === "atraso") return calcularAtrasoMinutos(u, p) > 0;
+          return true;
+        });
+      }
+      renderTabelaPontos(lista);
+    }
+
+    document.getElementById("btnFiltrarPontos").addEventListener("click", aplicarFiltro);
+    aplicarFiltro();
+  }
+
+  function renderTabelaPontos(lista){
+    var wrap = document.getElementById("pontosTableWrap");
+    if(lista.length === 0){
+      wrap.innerHTML = '<div class="empty-state"><div class="big-emoji">🕒</div><div>Nenhum registro encontrado para esse filtro.</div></div>';
+      return;
+    }
+    var html = '<div class="table-wrap"><table><thead><tr><th>Colaborador</th><th>Data</th><th>Entrada</th><th>Saída final</th><th>Horas</th><th>Situação</th><th></th></tr></thead><tbody>';
+    lista.forEach(function(p){
+      var u = state.usuarios.find(function(x){ return x.id === p.usuarioId; });
+      var atrasoMin = calcularAtrasoMinutos(u, p);
+      var situacaoHtml = pontoCompleto(p)
+        ? '<span class="badge badge-ativo">Completo</span>'
+        : '<span class="badge badge-pendente">Incompleto</span>';
+      if(atrasoMin > 0) situacaoHtml += ' <span class="badge badge-inativo">Atraso '+fmtMinutos(atrasoMin)+'</span>';
+      html += '<tr><td>'+escapeHtml(u?u.nome:"Colaborador removido")+'</td><td>'+fmtDataBr(p.data)+'</td>' +
+        '<td>'+celulaAdminPonto(p,"entrada")+'</td>' +
+        '<td>'+celulaAdminPonto(p,"saidaFinal")+'</td>' +
+        '<td>'+fmtMinutos(calcularMinutosTrabalhados(p))+'</td>' +
+        '<td>'+situacaoHtml+'</td>' +
+        '<td><button class="icon-btn btn-sm" data-hist="'+p.id+'" title="Ver histórico de alterações">🧾</button></td></tr>';
+    });
+    html += '</tbody></table></div>';
+    wrap.innerHTML = html;
+    attachGeoButtons(wrap);
+    wrap.querySelectorAll("[data-hist]").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        mostrarHistoricoPonto(btn.getAttribute("data-hist"));
+      });
+    });
+  }
+
+  function celulaAdminPonto(ponto, tipo){
+    var m = ponto[tipo];
+    var base = m ? (m.hora + geoBotaoHtml(m, TIPOS_MARCACAO_LABEL[tipo]+" às "+m.hora)) : '<span style="color:var(--text-muted);">—</span>';
+    base += ' <button class="icon-btn btn-sm" data-admin-ajuste="1" data-ponto="'+ponto.id+'" data-tipo="'+tipo+'" title="Ajustar manualmente">✎</button>';
+    return base;
+  }
+  // liga os botões de ajuste manual (delegação, pois a tabela é recriada a cada filtro)
+  document.addEventListener("click", function(e){
+    var btn = e.target.closest('[data-admin-ajuste]');
+    if(btn) abrirAjusteManualAdmin(btn.getAttribute("data-ponto"), btn.getAttribute("data-tipo"));
+  });
+
+  function mostrarHistoricoPonto(pontoId){
+    var p = state.pontos.find(function(x){ return x.id === pontoId; });
+    if(!p) return;
+    var u = state.usuarios.find(function(x){ return x.id === p.usuarioId; });
+    var body = '<div style="max-height:50vh;overflow-y:auto;">';
+    if(!p.historico || p.historico.length === 0){
+      body += '<div class="empty-state"><div>Sem alterações registradas.</div></div>';
+    } else {
+      body += '<table><thead><tr><th>Campo</th><th>De</th><th>Para</th><th>Por</th><th>Quando</th></tr></thead><tbody>';
+      p.historico.forEach(function(h){
+        body += '<tr><td>'+(TIPOS_MARCACAO_LABEL[h.campo]||h.campo)+'</td><td>'+(h.valorAnterior||"—")+'</td><td>'+h.valorNovo+'</td>' +
+          '<td>'+escapeHtml(h.alteradoPor)+'</td><td>'+fmtDataHoraBr(h.dataHora)+'</td></tr>';
+      });
+      body += '</tbody></table>';
+    }
+    body += '</div>';
+    document.getElementById("confirmTitulo").textContent = "Histórico — " + (u?u.nome:"") + " ("+fmtDataBr(p.data)+")";
+    var texto = document.getElementById("confirmTexto");
+    texto.innerHTML = body;
+    document.getElementById("btnConfirmOk").classList.add("hidden");
+    document.getElementById("btnCancelConfirm").textContent = "Fechar";
+    document.getElementById("modalConfirm").classList.add("active");
+    confirmCallback = null;
+    var restaurar = function(){
+      document.getElementById("btnConfirmOk").classList.remove("hidden");
+      document.getElementById("btnCancelConfirm").textContent = "Cancelar";
+      document.getElementById("btnCancelConfirm").removeEventListener("click", restaurar);
+    };
+    document.getElementById("btnCancelConfirm").addEventListener("click", restaurar);
+  }
+
+  // ---- ajuste manual direto pelo admin ----
+  var ajusteAdminAtual = null; // {pontoId, tipo}
+  function abrirAjusteManualAdmin(pontoId, tipo){
+    var p = state.pontos.find(function(x){ return x.id === pontoId; });
+    var u = state.usuarios.find(function(x){ return x.id === p.usuarioId; });
+    ajusteAdminAtual = { pontoId: pontoId, tipo: tipo };
+    document.getElementById("modalAjusteAdminSub").textContent =
+      u.nome + " — " + fmtDataBr(p.data) + " — " + TIPOS_MARCACAO_LABEL[tipo] + (p[tipo] ? (" (atual: "+p[tipo].hora+")") : " (sem registro)");
+    document.getElementById("inAjusteAdminHorario").value = p[tipo] ? p[tipo].hora : "";
+    document.getElementById("inAjusteAdminMotivo").value = "";
+    document.getElementById("erroAjusteAdmin").textContent = "";
+    document.getElementById("modalAjusteAdmin").classList.add("active");
+  }
+  document.getElementById("btnCancelAjusteAdmin").addEventListener("click", function(){
+    document.getElementById("modalAjusteAdmin").classList.remove("active");
+  });
+  document.getElementById("btnSalvarAjusteAdmin").addEventListener("click", function(){
+    var horario = document.getElementById("inAjusteAdminHorario").value;
+    var motivo = document.getElementById("inAjusteAdminMotivo").value.trim();
+    var err = document.getElementById("erroAjusteAdmin");
+    if(!horario || !motivo){ err.textContent = "Informe o novo horário e o motivo."; return; }
+    var admin = usuarioAtual();
+    var p = state.pontos.find(function(x){ return x.id === ajusteAdminAtual.pontoId; });
+    var tipo = ajusteAdminAtual.tipo;
+    var valorAnterior = p[tipo] ? p[tipo].hora : null;
+    p[tipo] = Object.assign({}, p[tipo], {
+      hora: horario, endereco: (p[tipo]&&p[tipo].endereco) || "Ajuste manual (sem geolocalização)",
+      lat: p[tipo]?p[tipo].lat:null, lng: p[tipo]?p[tipo].lng:null
+    });
+    if(!p[tipo].timestamp) p[tipo].timestamp = agoraIso();
+    p.historico.push({
+      campo: tipo, valorAnterior: valorAnterior, valorNovo: horario,
+      alteradoPor: admin.nome + " (ajuste manual administrativo)",
+      dataHora: agoraIso(), motivo: motivo
+    });
+    addLog("Ajuste manual de ponto", admin.nome + " ajustou " + TIPOS_MARCACAO_LABEL[tipo] + " de " + fmtDataBr(p.data) + " — motivo: " + motivo);
+    saveState();
+    document.getElementById("modalAjusteAdmin").classList.remove("active");
+    showToast("Registro ajustado manualmente.");
+    renderAdminPontos();
+  });
+
+  // ================= ADMIN: solicitações de ajuste/regularização =================
+  function renderAdminSolicitacoes(){
+    var colaboradores = state.usuarios.filter(function(u){ return u.perfil === "colaborador"; });
+    var html = '<div class="panel"><h3>Solicitações de ajuste e regularização</h3>' +
+      '<div class="filters-row">' +
+        '<select id="filtroSolicColab"><option value="">Todos os colaboradores</option>' +
+          colaboradores.map(function(u){ return '<option value="'+u.id+'">'+escapeHtml(u.nome)+'</option>'; }).join("") +
+        '</select>' +
+        '<select id="filtroSolicStatus">' +
+          '<option value="pendente">Pendentes</option>' +
+          '<option value="">Todas</option>' +
+          '<option value="aprovado">Aprovadas</option>' +
+          '<option value="reprovado">Reprovadas</option>' +
+        '</select>' +
+        '<button class="btn btn-secondary btn-sm" id="btnFiltrarSolic">Filtrar</button>' +
+      '</div>' +
+      '<div id="solicTableWrap"></div>' +
+    '</div>';
+    document.getElementById("view-admin-solicitacoes").innerHTML = html;
+
+    function aplicar(){
+      var colabId = document.getElementById("filtroSolicColab").value;
+      var status = document.getElementById("filtroSolicStatus").value;
+      var lista = state.solicitacoes.filter(function(s){
+        if(colabId && s.usuarioId !== colabId) return false;
+        if(status && s.status !== status) return false;
+        return true;
+      }).sort(function(a,b){ return b.dataSolicitacao.localeCompare(a.dataSolicitacao); });
+      renderTabelaSolicitacoes(lista);
+    }
+    document.getElementById("btnFiltrarSolic").addEventListener("click", aplicar);
+    aplicar();
+  }
+
+  function renderTabelaSolicitacoes(lista){
+    var wrap = document.getElementById("solicTableWrap");
+    if(lista.length === 0){
+      wrap.innerHTML = '<div class="empty-state"><div class="big-emoji">📝</div><div>Nenhuma solicitação encontrada.</div></div>';
+      return;
+    }
+    var html = '<div class="table-wrap"><table><thead><tr><th>Colaborador</th><th>Tipo</th><th>Data</th><th>Marcação</th><th>Horário pedido</th><th>Status</th><th>Enviado em</th><th></th></tr></thead><tbody>';
+    lista.forEach(function(s){
+      var u = state.usuarios.find(function(x){ return x.id === s.usuarioId; });
+      html += '<tr><td>'+escapeHtml(u?u.nome:"Colaborador removido")+'</td><td>'+(s.tipo==="ajuste"?"Ajuste":"Regularização")+'</td>' +
+        '<td>'+fmtDataBr(s.data)+'</td><td>'+TIPOS_MARCACAO_LABEL[s.tipoRegistro]+'</td><td>'+s.horarioSolicitado+'</td>' +
+        '<td><span class="badge badge-'+s.status+'">'+labelStatus(s.status)+'</span></td>' +
+        '<td>'+fmtDataHoraBr(s.dataSolicitacao)+'</td>' +
+        '<td><button class="icon-btn btn-sm" data-ver-solic="'+s.id+'">Ver</button></td></tr>';
+    });
+    html += '</tbody></table></div>';
+    wrap.innerHTML = html;
+    wrap.querySelectorAll("[data-ver-solic]").forEach(function(btn){
+      btn.addEventListener("click", function(){ abrirDetalheSolicitacao(btn.getAttribute("data-ver-solic")); });
+    });
+  }
+
+  var solicitacaoAtualId = null;
+  function abrirDetalheSolicitacao(id){
+    solicitacaoAtualId = id;
+    var s = state.solicitacoes.find(function(x){ return x.id === id; });
+    var u = state.usuarios.find(function(x){ return x.id === s.usuarioId; });
+    var body =
+      '<p><b>Colaborador:</b> '+escapeHtml(u?u.nome:"—")+'</p>' +
+      '<p><b>Tipo de solicitação:</b> '+(s.tipo==="ajuste"?"Ajuste de horário registrado":"Regularização de esquecimento")+'</p>' +
+      '<p><b>Data do ponto:</b> '+fmtDataBr(s.data)+' — <b>Marcação:</b> '+TIPOS_MARCACAO_LABEL[s.tipoRegistro]+'</p>' +
+      (s.horarioOriginal ? '<p><b>Horário original:</b> '+s.horarioOriginal+'</p>' : '<p><b>Horário original:</b> sem registro (esquecimento)</p>') +
+      '<p><b>Horário solicitado:</b> '+s.horarioSolicitado+'</p>' +
+      '<p><b>Motivo/justificativa:</b> '+escapeHtml(s.motivo)+'</p>' +
+      '<p><b>Enviado em:</b> '+fmtDataHoraBr(s.dataSolicitacao)+'</p>' +
+      '<p><b>Status atual:</b> <span class="badge badge-'+s.status+'">'+labelStatus(s.status)+'</span></p>';
+    if(s.status !== "pendente"){
+      var admin = state.usuarios.find(function(x){ return x.id === s.adminId; });
+      body += '<p><b>Decidido por:</b> '+escapeHtml(admin?admin.nome:"—")+' em '+fmtDataHoraBr(s.dataAprovacao)+'</p>';
+      if(s.parecer) body += '<p><b>Parecer:</b> '+escapeHtml(s.parecer)+'</p>';
+    }
+    document.getElementById("detalheSolicitacaoBody").innerHTML = body;
+    document.getElementById("inParecerSolicitacao").value = s.parecer || "";
+    var jaDecidido = s.status !== "pendente";
+    document.getElementById("inParecerSolicitacao").disabled = jaDecidido;
+    document.getElementById("btnAprovarSolicitacao").classList.toggle("hidden", jaDecidido);
+    document.getElementById("btnReprovarSolicitacao").classList.toggle("hidden", jaDecidido);
+    document.getElementById("modalDetalheSolicitacao").classList.add("active");
+  }
+  document.getElementById("btnFecharDetalheSolicitacao").addEventListener("click", function(){
+    document.getElementById("modalDetalheSolicitacao").classList.remove("active");
+  });
+
+  document.getElementById("btnAprovarSolicitacao").addEventListener("click", function(){
+    var admin = usuarioAtual();
+    var s = state.solicitacoes.find(function(x){ return x.id === solicitacaoAtualId; });
+    var u = state.usuarios.find(function(x){ return x.id === s.usuarioId; });
+    var parecer = document.getElementById("inParecerSolicitacao").value.trim();
+    s.status = "aprovado"; s.dataAprovacao = agoraIso(); s.adminId = admin.id; s.parecer = parecer;
+
+    var ponto = getPontoDia(u.id, s.data, true);
+    var valorAnterior = ponto[s.tipoRegistro] ? ponto[s.tipoRegistro].hora : null;
+    ponto[s.tipoRegistro] = Object.assign({}, ponto[s.tipoRegistro], {
+      hora: s.horarioSolicitado,
+      endereco: (ponto[s.tipoRegistro] && ponto[s.tipoRegistro].endereco) || "Ajuste aprovado (sem geolocalização)",
+      lat: ponto[s.tipoRegistro]?ponto[s.tipoRegistro].lat:null, lng: ponto[s.tipoRegistro]?ponto[s.tipoRegistro].lng:null,
+      timestamp: (ponto[s.tipoRegistro] && ponto[s.tipoRegistro].timestamp) || agoraIso()
+    });
+    ponto.historico.push({
+      campo: s.tipoRegistro, valorAnterior: valorAnterior, valorNovo: s.horarioSolicitado,
+      alteradoPor: admin.nome + " (aprovação da solicitação "+ (s.tipo==="ajuste"?"de ajuste":"de regularização") +")",
+      dataHora: agoraIso(), motivo: s.motivo
+    });
+    addLog("Solicitação aprovada", admin.nome + " aprovou " + (s.tipo==="ajuste"?"ajuste":"regularização") + " de " + u.nome + " ("+fmtDataBr(s.data)+")");
+    saveState();
+    document.getElementById("modalDetalheSolicitacao").classList.remove("active");
+    showToast("Solicitação aprovada e ponto atualizado.");
+    renderAdminSolicitacoes();
+    renderSidebar();
+  });
+
+  document.getElementById("btnReprovarSolicitacao").addEventListener("click", function(){
+    var admin = usuarioAtual();
+    var s = state.solicitacoes.find(function(x){ return x.id === solicitacaoAtualId; });
+    var u = state.usuarios.find(function(x){ return x.id === s.usuarioId; });
+    var parecer = document.getElementById("inParecerSolicitacao").value.trim();
+    s.status = "reprovado"; s.dataAprovacao = agoraIso(); s.adminId = admin.id; s.parecer = parecer;
+    addLog("Solicitação reprovada", admin.nome + " reprovou " + (s.tipo==="ajuste"?"ajuste":"regularização") + " de " + u.nome + " ("+fmtDataBr(s.data)+")");
+    saveState();
+    document.getElementById("modalDetalheSolicitacao").classList.remove("active");
+    showToast("Solicitação reprovada.");
+    renderAdminSolicitacoes();
+    renderSidebar();
+  });
+
+  // ================= EXPORTAÇÃO: PDF (impressão) e Excel (CSV) =================
+  // bloco detalhado (mês completo) de um colaborador, para impressão em PDF
+  function blocoDetalhadoPdf(usuario, periodo, compet){
+    var totais = totaisPeriodoColab(usuario, periodo.inicio, periodo.fim);
+    var jantasCount = totais.totalJantas;
+    var ausencias = getAusenciasColab(usuario.id).filter(function(a){ return a.fim >= periodo.inicio && a.inicio <= periodo.fim; });
+    var feriados = feriadosDoPeriodo(periodo.inicio, periodo.fim);
+
+    var html = '<div class="print-card">' +
+      '<div class="print-title">Espelho de ponto — '+escapeHtml(usuario.nome)+'</div>' +
+      '<p>Cargo: '+escapeHtml(usuario.cargo||"—")+' &nbsp;|&nbsp; Competência: '+competenciaLabel(compet.year, compet.month)+' &nbsp;|&nbsp; Gerado em '+fmtDataHoraBr(agoraIso())+'</p>' +
+      '<table><thead><tr><th>Data</th><th>Dia</th><th>Entrada</th><th>S. Final</th><th>Horas</th><th>Situação</th></tr></thead><tbody>';
+
+    diasDoPeriodo(periodo.inicio, periodo.fim).forEach(function(iso){
+      var d = new Date(iso + "T00:00:00");
+      var ponto = state.pontos.find(function(p){ return p.usuarioId===usuario.id && p.data===iso; });
+      var feriado = getFeriadoInfo(iso);
+      var aus = getAusenciaDoDia(usuario.id, iso);
+      var situ = [];
+      if(feriado) situ.push("🎉 "+feriado.nome+" ("+feriado.nivel+")");
+      if(aus) situ.push(aus.tipo==="ferias" ? "🏖 Férias" : ("📋 Atestado"+(aus.observacao?" — "+aus.observacao:"")));
+      if(isJantaPonto(ponto)) situ.push("🍽 Janta");
+      var bg = feriado ? ' style="background:#fff7e6;"' : ((d.getDay()===0||d.getDay()===6) ? ' style="background:#f3f4f6;"' : '');
+      html += '<tr'+bg+'><td>'+fmtDataBr(iso)+'</td><td>'+DIAS_SEMANA_CURTO[d.getDay()]+'</td>' +
+        '<td>'+(ponto&&ponto.entrada?ponto.entrada.hora:"—")+'</td>' +
+        '<td>'+(ponto&&ponto.saidaFinal?ponto.saidaFinal.hora:"—")+'</td>' +
+        '<td>'+(ponto?fmtMinutos(calcularMinutosTrabalhados(ponto)):"—")+'</td>' +
+        '<td>'+escapeHtml(situ.join(" · "))+'</td></tr>';
+    });
+    html += '</tbody></table>';
+
+    html += '<p style="margin-top:8px;"><b>Totais:</b> Horas trabalhadas: '+fmtMinutos(totais.totalMin)+
+      ' &nbsp;|&nbsp; 🍽 Jantas: <b>'+jantasCount+'</b>' +
+      ' &nbsp;|&nbsp; Dias de férias: '+totais.diasFerias+
+      ' &nbsp;|&nbsp; Dias de atestado: '+totais.diasAtestado+
+      ' &nbsp;|&nbsp; Feriados: '+totais.feriados+'</p>';
+
+    if(ausencias.length){
+      html += '<p style="margin-top:4px;"><b>Períodos de férias/atestado:</b> ' +
+        ausencias.map(function(a){ return (a.tipo==="ferias"?"🏖 Férias":"📋 Atestado")+" "+fmtDataBr(a.inicio)+" a "+fmtDataBr(a.fim); }).join(" · ") + '</p>';
+    }
+    if(feriados.length){
+      html += '<p style="margin-top:4px;"><b>Feriados no período:</b> ' +
+        feriados.map(function(f){ return fmtDataBr(f.iso)+" "+f.nome+" ("+f.nivel+")"; }).join(" · ") + '</p>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function exportarEspelhoPdf(usuario, periodo, compet){
+    document.getElementById("printArea").innerHTML = blocoDetalhadoPdf(usuario, periodo, compet);
+    window.print();
+  }
+
+  function baixarArquivo(conteudo, nomeArquivo, mime){
+    var blob = new Blob([conteudo], { type: mime });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = nomeArquivo;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function csvEscape(v){
+    v = (v===null||v===undefined) ? "" : String(v);
+    if(/[",;\n]/.test(v)) v = '"' + v.replace(/"/g,'""') + '"';
+    return v;
+  }
+
+  function exportarRelatorioCsv(linhas, colunas, nomeArquivo){
+    var out = "﻿" + colunas.map(csvEscape).join(";") + "\n";
+    linhas.forEach(function(l){ out += l.map(csvEscape).join(";") + "\n"; });
+    baixarArquivo(out, nomeArquivo, "text/csv;charset=utf-8;");
+  }
+
+  // ================= ADMIN: relatórios =================
+  function renderAdminRelatorios(){
+    var colaboradores = state.usuarios.filter(function(u){ return u.perfil === "colaborador"; });
+    var hoje = hojeIso();
+    var html = '<div class="panel"><h3>Relatórios</h3>' +
+      '<div class="filters-row">' +
+        '<select id="filtroRelColab"><option value="">Todos os colaboradores</option>' +
+          colaboradores.map(function(u){ return '<option value="'+u.id+'">'+escapeHtml(u.nome)+'</option>'; }).join("") +
+        '</select>' +
+        '<input type="date" id="filtroRelInicio">' +
+        '<input type="date" id="filtroRelFim">' +
+        '<button class="btn btn-secondary btn-sm" id="btnGerarRelatorio">Gerar</button>' +
+        '<button class="icon-btn" id="btnRelPdf">🖨 Exportar PDF</button>' +
+        '<button class="icon-btn" id="btnRelExcel">📊 Exportar Excel (CSV)</button>' +
+      '</div>' +
+      '<div id="relatorioTableWrap"></div>' +
+    '</div>';
+    document.getElementById("view-admin-relatorios").innerHTML = html;
+    var compRel = periodoCompetenciaAtual();
+    document.getElementById("filtroRelInicio").value = compRel.inicio;
+    document.getElementById("filtroRelFim").value = compRel.fim;
+
+    function linhasRelatorio(){
+      var colabId = document.getElementById("filtroRelColab").value;
+      var ini = document.getElementById("filtroRelInicio").value;
+      var fim = document.getElementById("filtroRelFim").value;
+      var alvo = colabId ? colaboradores.filter(function(u){ return u.id===colabId; }) : colaboradores;
+      var linhas = [];
+      alvo.forEach(function(u){
+        var pontosU = state.pontos.filter(function(p){ return p.usuarioId===u.id && p.data>=ini && p.data<=fim; });
+        var horasMin = 0, atrasosCount = 0, faltasCount = 0, bancoMin = 0;
+        var ajustesU = state.solicitacoes.filter(function(s){ return s.usuarioId===u.id && s.dataSolicitacao.slice(0,10)>=ini && s.dataSolicitacao.slice(0,10)<=fim; });
+        pontosU.forEach(function(p){
+          horasMin += calcularMinutosTrabalhados(p);
+          if(calcularAtrasoMinutos(u,p) > 0) atrasosCount++;
+          bancoMin += calcularBancoHorasMinutos(u,p);
+        });
+        // faltas: dias úteis no período sem ponto, sem férias/atestado e sem feriado
+        if(u.horarioPadrao){
+          var d = new Date(ini+"T00:00:00"); var fimD = new Date(fim+"T00:00:00");
+          while(d <= fimD){
+            var iso = d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate());
+            if(ehDiaUtil(iso) && iso < hojeIso() && !pontosU.some(function(p){ return p.data===iso; }) && !getAusenciaDoDia(u.id, iso) && !getFeriadoInfo(iso)) faltasCount++;
+            d.setDate(d.getDate()+1);
+          }
+        }
+        var diasFerias = contarDiasAusencia(u.id, ini, fim, "ferias");
+        var diasAtestado = contarDiasAusencia(u.id, ini, fim, "atestado");
+        var jantas = contarJantas(u.id, ini, fim);
+        linhas.push({ usuario:u, dias:pontosU.length, horasMin:horasMin, atrasos:atrasosCount, faltas:faltasCount, bancoMin:bancoMin, ajustes:ajustesU.length, ferias:diasFerias, atestado:diasAtestado, jantas:jantas });
+      });
+      return linhas;
+    }
+
+    function gerar(){
+      var linhas = linhasRelatorio();
+      var wrap = document.getElementById("relatorioTableWrap");
+      if(linhas.length === 0){
+        wrap.innerHTML = '<div class="empty-state"><div>Nenhum dado para o período.</div></div>';
+        return;
+      }
+      var html2 = '<div class="table-wrap"><table><thead><tr><th>Colaborador</th><th>Cargo</th><th>Dias com registro</th><th>Horas trabalhadas</th><th>Atrasos</th><th>Faltas</th><th>🍽 Jantas</th><th>Férias (dias)</th><th>Atestado (dias)</th><th>Banco de horas</th><th>Ajustes</th></tr></thead><tbody>';
+      linhas.forEach(function(l){
+        html2 += '<tr><td>'+escapeHtml(l.usuario.nome)+'</td><td>'+escapeHtml(l.usuario.cargo||"—")+'</td><td>'+l.dias+'</td>' +
+          '<td>'+fmtMinutos(l.horasMin)+'</td><td>'+l.atrasos+'</td><td>'+l.faltas+'</td><td>'+l.jantas+'</td><td>'+l.ferias+'</td><td>'+l.atestado+'</td>' +
+          '<td style="color:'+(l.bancoMin<0?"var(--danger)":"var(--success)")+';">'+fmtMinutos(l.bancoMin)+'</td><td>'+l.ajustes+'</td></tr>';
+      });
+      html2 += '</tbody></table></div>';
+      wrap.innerHTML = html2;
+    }
+
+    document.getElementById("btnGerarRelatorio").addEventListener("click", gerar);
+
+    // PDF detalhado: mês completo dia a dia por colaborador, com feriados, férias, atestado e jantas
+    document.getElementById("btnRelPdf").addEventListener("click", function(){
+      var colabId = document.getElementById("filtroRelColab").value;
+      var ini = document.getElementById("filtroRelInicio").value, fim = document.getElementById("filtroRelFim").value;
+      var alvo = colabId ? colaboradores.filter(function(u){ return u.id===colabId; }) : colaboradores;
+      if(alvo.length === 0){ showToast("Nenhum colaborador para gerar o relatório."); return; }
+      var compIni = getCompetencia(ini);
+      var periodo = { inicio: ini, fim: fim };
+      var feriados = feriadosDoPeriodo(ini, fim);
+
+      var html2 = '<div class="print-title">Relatório de Ponto (mês completo) — Filial Cariacica/ES</div>' +
+        '<p>Período: '+fmtDataBr(ini)+' a '+fmtDataBr(fim)+' &nbsp;|&nbsp; Gerado em '+fmtDataHoraBr(agoraIso())+'</p>';
+      if(feriados.length){
+        html2 += '<p><b>Feriados no período:</b> ' + feriados.map(function(f){ return fmtDataBr(f.iso)+" "+f.nome+" ("+f.nivel+")"; }).join(" · ") + '</p>';
+      }
+      html2 += '<div style="page-break-after:always;"></div>';
+      alvo.forEach(function(u){
+        html2 += blocoDetalhadoPdf(u, periodo, compIni);
+      });
+      document.getElementById("printArea").innerHTML = html2;
+      window.print();
+    });
+
+    document.getElementById("btnRelExcel").addEventListener("click", function(){
+      var linhas = linhasRelatorio();
+      var colunas = ["Colaborador","Cargo","Dias com registro","Horas trabalhadas","Atrasos","Faltas","Jantas","Férias (dias)","Atestado (dias)","Banco de horas (min)","Ajustes solicitados"];
+      var dados = linhas.map(function(l){
+        return [l.usuario.nome, l.usuario.cargo||"", l.dias, fmtMinutos(l.horasMin), l.atrasos, l.faltas, l.jantas, l.ferias, l.atestado, l.bancoMin, l.ajustes];
+      });
+      exportarRelatorioCsv(dados, colunas, "relatorio_ponto_cariacica.csv");
+    });
+
+    gerar();
+  }
+
+  // ================= ADMIN: férias e atestados =================
+  function renderAdminAusencias(){
+    var colaboradores = state.usuarios.filter(function(u){ return u.perfil === "colaborador"; });
+    var html = '<div class="panel"><div class="panel-head"><h3 style="margin:0;">Férias e atestados</h3>' +
+      '<button class="btn btn-primary btn-sm" id="btnNovaAusencia">+ Lançar férias / atestado</button></div>';
+
+    var lista = (state.ausencias || []).slice().sort(function(a,b){ return b.inicio.localeCompare(a.inicio); });
+    if(lista.length === 0){
+      html += '<div class="empty-state"><div class="big-emoji">🏖</div><div>Nenhum período de férias ou atestado lançado.</div></div>';
+    } else {
+      html += '<div class="table-wrap"><table><thead><tr><th>Colaborador</th><th>Tipo</th><th>Período</th><th>Dias úteis</th><th>🍽 Jantas no período</th><th>Observação</th><th></th></tr></thead><tbody>';
+      lista.forEach(function(a){
+        var u = state.usuarios.find(function(x){ return x.id === a.usuarioId; });
+        var jantas = contarJantas(a.usuarioId, a.inicio, a.fim);
+        html += '<tr><td>'+escapeHtml(u?u.nome:"Colaborador removido")+'</td>' +
+          '<td>'+(a.tipo==="ferias"?'<span class="badge badge-admin">🏖 Férias</span>':'<span class="badge badge-pendente">📋 Atestado</span>')+'</td>' +
+          '<td>'+fmtDataBr(a.inicio)+' a '+fmtDataBr(a.fim)+'</td>' +
+          '<td>'+contarDiasAusencia(a.usuarioId, a.inicio, a.fim, a.tipo)+'</td>' +
+          '<td>'+(jantas>0?('<b>'+jantas+'</b> 🍽'):'0')+'</td>' +
+          '<td>'+escapeHtml(a.observacao||"—")+'</td>' +
+          '<td style="white-space:nowrap;">' +
+            '<button class="icon-btn btn-sm" data-edit-ausencia="'+a.id+'" title="Corrigir">✎</button> ' +
+            '<button class="icon-btn btn-sm" data-del-ausencia="'+a.id+'" title="Remover">🗑</button>' +
+          '</td></tr>';
+      });
+      html += '</tbody></table></div>';
+    }
+    html += '</div>';
+    document.getElementById("view-admin-ausencias").innerHTML = html;
+
+    document.getElementById("btnNovaAusencia").addEventListener("click", function(){ abrirModalAusencia(null); });
+    document.querySelectorAll('#view-admin-ausencias [data-edit-ausencia]').forEach(function(btn){
+      btn.addEventListener("click", function(){
+        abrirModalAusencia(btn.getAttribute("data-edit-ausencia"));
+      });
+    });
+    document.querySelectorAll('#view-admin-ausencias [data-del-ausencia]').forEach(function(btn){
+      btn.addEventListener("click", function(){
+        var id = btn.getAttribute("data-del-ausencia");
+        var a = state.ausencias.find(function(x){ return x.id === id; });
+        var u = state.usuarios.find(function(x){ return x.id === a.usuarioId; });
+        abrirConfirm("Remover lançamento", "Remover o período de "+AUSENCIA_LABEL[a.tipo]+" de "+(u?u.nome:"colaborador")+" ("+fmtDataBr(a.inicio)+" a "+fmtDataBr(a.fim)+")?", function(){
+          state.ausencias = state.ausencias.filter(function(x){ return x.id !== id; });
+          addLog("Remoção de "+AUSENCIA_LABEL[a.tipo], "de "+(u?u.nome:"colaborador")+" ("+fmtDataBr(a.inicio)+" a "+fmtDataBr(a.fim)+")");
+          saveState();
+          showToast("Lançamento removido.");
+          renderAdminAusencias();
+        });
+      });
+    });
+  }
+
+  var editandoAusenciaId = null;
+  function abrirModalAusencia(id){
+    editandoAusenciaId = id || null;
+    var colaboradores = state.usuarios.filter(function(u){ return u.perfil === "colaborador"; });
+    document.getElementById("inAusenciaColab").innerHTML = colaboradores.map(function(u){
+      return '<option value="'+u.id+'">'+escapeHtml(u.nome)+'</option>';
+    }).join("");
+    var a = id ? state.ausencias.find(function(x){ return x.id === id; }) : null;
+    document.getElementById("modalAusenciaTitulo").textContent = a ? "Corrigir férias / atestado" : "Lançar férias / atestado";
+    document.getElementById("btnSalvarAusencia").textContent = a ? "Salvar correção" : "Salvar";
+    document.getElementById("inAusenciaColab").value = a ? a.usuarioId : (colaboradores[0] ? colaboradores[0].id : "");
+    document.getElementById("inAusenciaTipo").value = a ? a.tipo : "ferias";
+    document.getElementById("inAusenciaInicio").value = a ? a.inicio : hojeIso();
+    document.getElementById("inAusenciaFim").value = a ? a.fim : hojeIso();
+    document.getElementById("inAusenciaObs").value = a ? (a.observacao || "") : "";
+    document.getElementById("erroAusencia").textContent = "";
+    document.getElementById("modalAusencia").classList.add("active");
+  }
+  document.getElementById("btnCancelAusencia").addEventListener("click", function(){
+    document.getElementById("modalAusencia").classList.remove("active");
+  });
+  document.getElementById("btnSalvarAusencia").addEventListener("click", function(){
+    var usuarioId = document.getElementById("inAusenciaColab").value;
+    var tipo = document.getElementById("inAusenciaTipo").value;
+    var inicio = document.getElementById("inAusenciaInicio").value;
+    var fim = document.getElementById("inAusenciaFim").value;
+    var obs = document.getElementById("inAusenciaObs").value.trim();
+    var err = document.getElementById("erroAusencia");
+    if(!usuarioId || !inicio || !fim){ err.textContent = "Preencha colaborador, início e fim."; return; }
+    if(fim < inicio){ err.textContent = "A data final deve ser igual ou posterior à inicial."; return; }
+    var admin = usuarioAtual();
+    var u = state.usuarios.find(function(x){ return x.id === usuarioId; });
+    if(editandoAusenciaId){
+      var a = state.ausencias.find(function(x){ return x.id === editandoAusenciaId; });
+      if(a){
+        a.usuarioId = usuarioId; a.tipo = tipo; a.inicio = inicio; a.fim = fim; a.observacao = obs;
+        a.corrigidoPor = admin.id; a.corrigidoEm = agoraIso();
+      }
+      addLog("Correção de "+AUSENCIA_LABEL[tipo], "de "+u.nome+" ("+fmtDataBr(inicio)+" a "+fmtDataBr(fim)+")");
+      showToast(AUSENCIA_LABEL[tipo]+" corrigida(o) com sucesso.");
+    } else {
+      state.ausencias.push({
+        id: uid(), usuarioId: usuarioId, tipo: tipo, inicio: inicio, fim: fim,
+        observacao: obs, criadoPor: admin.id, criadoEm: agoraIso()
+      });
+      addLog("Lançamento de "+AUSENCIA_LABEL[tipo], "para "+u.nome+" ("+fmtDataBr(inicio)+" a "+fmtDataBr(fim)+")");
+      showToast(AUSENCIA_LABEL[tipo]+" lançada(o) com sucesso.");
+    }
+    saveState();
+    editandoAusenciaId = null;
+    document.getElementById("modalAusencia").classList.remove("active");
+    renderAdminAusencias();
+  });
+
+  // ================= ADMIN: logs de auditoria =================
+  function renderAdminLogs(){
+    var html = '<div class="panel"><div class="panel-head"><h3 style="margin:0;">Logs de auditoria</h3>' +
+      '<input type="text" id="filtroLogTexto" placeholder="Buscar por usuário ou ação..." style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);min-width:220px;"></div>' +
+      '<div id="logsTableWrap"></div></div>';
+    document.getElementById("view-admin-logs").innerHTML = html;
+
+    function render(){
+      var termo = document.getElementById("filtroLogTexto").value.trim().toLowerCase();
+      var lista = state.logs.slice().sort(function(a,b){ return b.dataHora.localeCompare(a.dataHora); });
+      if(termo){
+        lista = lista.filter(function(l){
+          return (l.usuarioNome||"").toLowerCase().indexOf(termo)!==-1 || (l.acao||"").toLowerCase().indexOf(termo)!==-1 || (l.detalhe||"").toLowerCase().indexOf(termo)!==-1;
+        });
+      }
+      var wrap = document.getElementById("logsTableWrap");
+      if(lista.length === 0){
+        wrap.innerHTML = '<div class="empty-state"><div>Nenhum log encontrado.</div></div>';
+        return;
+      }
+      var html2 = '<div class="table-wrap"><table><thead><tr><th>Quando</th><th>Usuário</th><th>Ação</th><th>Detalhe</th></tr></thead><tbody>';
+      lista.slice(0,500).forEach(function(l){
+        html2 += '<tr><td>'+fmtDataHoraBr(l.dataHora)+'</td><td>'+escapeHtml(l.usuarioNome)+'</td><td>'+escapeHtml(l.acao)+'</td><td>'+escapeHtml(l.detalhe)+'</td></tr>';
+      });
+      html2 += '</tbody></table></div>';
+      wrap.innerHTML = html2;
+    }
+    document.getElementById("filtroLogTexto").addEventListener("input", render);
+    render();
+  }
+
+  // ================= ADMIN: configurações =================
+  function renderAdminConfig(){
+    var html = '<div class="panel"><h3>Integração com Google Maps</h3>' +
+      '<p style="font-size:12.5px;color:var(--text-muted);">Opcional. Sem uma chave configurada, o sistema já funciona usando OpenStreetMap para endereço/cidade/estado e o próprio Google Maps (sem chave) para o link e o mapa embutido. Se você tiver uma chave de API do Google Cloud (Geocoding API + Maps Embed API habilitadas), cole abaixo para usar o Google Maps como provedor de geocodificação.</p>' +
+      '<label style="font-size:12px;color:var(--text-muted);display:block;margin:10px 0 4px;">Chave da API do Google Maps</label>' +
+      '<input type="text" id="inGoogleMapsKey" style="width:100%;max-width:420px;padding:9px 11px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);" placeholder="Cole aqui sua chave (opcional)">' +
+      '<div style="margin-top:14px;"><button class="btn btn-primary btn-sm" id="btnSalvarConfig">Salvar</button></div>' +
+    '</div>' +
+    '<div class="panel"><h3>Backup dos dados</h3>' +
+      '<p style="font-size:12.5px;color:var(--text-muted);">Como este sistema roda sem um banco de dados de servidor (os dados ficam salvos no navegador), é recomendável exportar um backup periodicamente.</p>' +
+      '<button class="icon-btn" id="btnExportarBackup">⬇ Exportar backup (.json)</button> ' +
+      '<button class="icon-btn" id="btnImportarBackup">⬆ Importar backup</button>' +
+    '</div>' +
+    '<div class="panel" style="border:1px solid var(--danger);">' +
+      '<h3 style="color:var(--danger);">Zerar dados (recomeçar)</h3>' +
+      '<p style="font-size:12.5px;color:var(--text-muted);">Apaga todos os registros de ponto, solicitações, férias/atestado e logs, zerando o painel. Os colaboradores e administradores cadastrados são mantidos. Útil para limpar os dados de teste antes de começar de verdade. <b>Esta ação não pode ser desfeita.</b></p>' +
+      '<button class="btn btn-danger btn-sm" id="btnZerarDados">🗑 Zerar registros e zerar o painel</button>' +
+    '</div>';
+    document.getElementById("view-admin-config").innerHTML = html;
+    document.getElementById("inGoogleMapsKey").value = state.configuracoes.googleMapsApiKey || "";
+    document.getElementById("btnSalvarConfig").addEventListener("click", function(){
+      state.configuracoes.googleMapsApiKey = document.getElementById("inGoogleMapsKey").value.trim();
+      addLog("Configuração alterada", "Chave do Google Maps atualizada.");
+      saveState();
+      showToast("Configurações salvas.");
+    });
+    document.getElementById("btnExportarBackup").addEventListener("click", function(){
+      baixarArquivo(JSON.stringify(state, null, 2), "backup_ponto_cariacica_"+hojeIso()+".json", "application/json");
+    });
+    document.getElementById("btnImportarBackup").addEventListener("click", function(){
+      document.getElementById("importFileInput").click();
+    });
+    document.getElementById("btnZerarDados").addEventListener("click", function(){
+      abrirConfirm(
+        "Zerar todos os registros?",
+        "Isto vai apagar TODOS os registros de ponto, solicitações, férias/atestado e logs, deixando o painel zerado. Os colaboradores e administradores serão mantidos. Esta ação não pode ser desfeita.",
+        function(){
+          state.pontos = [];
+          state.solicitacoes = [];
+          state.ausencias = [];
+          state.logs = [];
+          addLog("Zerar dados", "Todos os registros de ponto, solicitações, férias/atestado e logs foram apagados.");
+          saveState();
+          showToast("Dados zerados. O painel foi reiniciado.");
+          irPara(navAtual()[0].id); // volta ao dashboard já zerado
+        }
+      );
+    });
+  }
+
+  document.getElementById("importFileInput").addEventListener("change", function(e){
+    var file = e.target.files[0];
+    if(!file) return;
+    var reader = new FileReader();
+    reader.onload = function(ev){
+      try{
+        var novo = JSON.parse(ev.target.result);
+        if(!novo.usuarios || !novo.pontos) throw new Error("formato inválido");
+        state = novo;
+        if(!state.configuracoes) state.configuracoes = { googleMapsApiKey:"" };
+        if(!state.logs) state.logs = [];
+        if(!state.solicitacoes) state.solicitacoes = [];
+        if(!state.ausencias) state.ausencias = [];
+        saveState();
+        showToast("Backup importado com sucesso.");
+        renderAdminConfig();
+      }catch(err){
+        showToast("Arquivo de backup inválido.");
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  });
+
+  // ================= fechar modais clicando fora =================
+  [
+    "modalColaborador","modalCredenciais","modalConfirm","modalAjuste","modalRegularizacao",
+    "modalDetalheSolicitacao","modalLocalizacao","modalAjusteAdmin","modalAusencia"
+  ].forEach(function(idEl){
+    var overlay = document.getElementById(idEl);
+    overlay.addEventListener("click", function(e){
+      if(e.target === overlay) overlay.classList.remove("active");
+    });
+  });
+
+  // ================= inicialização =================
+  var temaSalvo = "light";
+  try{ temaSalvo = localStorage.getItem(THEME_KEY) || "light"; }catch(e){}
+  aplicarTema(temaSalvo);
+
+  function mostrarErroConexao(err){
+    var tela = document.getElementById("screen-conexao");
+    var titulo = document.getElementById("conexaoTitulo");
+    var texto = document.getElementById("conexaoTexto");
+    document.getElementById("screen-carregando").classList.add("hidden");
+    document.getElementById("screen-login").classList.add("hidden");
+    document.getElementById("app-shell").classList.add("hidden");
+    tela.classList.remove("hidden");
+    if(err && err.tipo === "sem-config"){
+      titulo.textContent = "Sistema ainda não conectado ao banco de dados";
+      texto.innerHTML = "Para funcionar online, este sistema precisa estar ligado a um projeto do Firebase (o banco de dados gratuito da Google).<br><br>" +
+        "Falta o arquivo de configuração <b>firebase-config.js</b> com as chaves do seu projeto. Siga o guia de configuração que acompanha o sistema — depois de colar as chaves e publicar novamente, esta tela desaparece.";
+    } else {
+      titulo.textContent = "Não foi possível conectar ao banco de dados";
+      texto.innerHTML = "Verifique sua conexão com a internet e se as chaves do Firebase (arquivo <b>firebase-config.js</b>) estão corretas. " +
+        "Confira também se o Firestore e o login anônimo estão ativados no seu projeto do Firebase.";
+    }
+  }
+
+  document.getElementById("btnTentarNovamente").addEventListener("click", function(){ location.reload(); });
+
+  function iniciarSistema(){
+    var carregar;
+    if(configFirebaseValida()){
+      MODO_LOCAL = false;
+      carregar = iniciarFirebase().then(function(){
+        if(state.usuarios.length === 0){ return semearBanco(); }
+      });
+    } else {
+      // Firebase ainda não configurado → MODO DE TESTE (dados só neste navegador)
+      MODO_LOCAL = true;
+      carregar = iniciarModoLocal();
+    }
+    return carregar.then(function(){ return garantirAdmins(); });
+  }
+
+  iniciarSistema().then(function(){
+    document.getElementById("screen-carregando").classList.add("hidden");
+    document.getElementById("screen-login").classList.remove("hidden");
+    if(MODO_LOCAL){
+      var av = document.getElementById("avisoLoginTeste");
+      if(av) av.classList.remove("hidden");
+      var bg = document.getElementById("badgeModoTeste");
+      if(bg) bg.classList.remove("hidden");
+    }
+    var sessaoSalva = null;
+    try{ sessaoSalva = JSON.parse(sessionStorage.getItem(SESSION_KEY) || "null"); }catch(e){}
+    if(sessaoSalva && state.usuarios.some(function(u){ return u.id === sessaoSalva.usuarioId && u.status === "ativo"; })){
+      sessao = sessaoSalva;
+      entrarNoApp();
+    }
+  }).catch(function(err){
+    mostrarErroConexao(err);
+  });
+
+  // ================= PWA: service worker + botão instalar =================
+  if("serviceWorker" in navigator){
+    window.addEventListener("load", function(){
+      navigator.serviceWorker.register("service-worker.js").catch(function(){ /* funciona mesmo sem SW */ });
+    });
+  }
+
+  // Android/Chrome: captura o evento de instalação e mostra o botão próprio
+  var promptInstalar = null;
+  var btnInstalar = document.getElementById("btnInstalarApp");
+  window.addEventListener("beforeinstallprompt", function(e){
+    e.preventDefault();
+    promptInstalar = e;
+    if(btnInstalar) btnInstalar.style.display = "flex";
+  });
+  if(btnInstalar){
+    btnInstalar.addEventListener("click", function(){
+      if(!promptInstalar) return;
+      promptInstalar.prompt();
+      promptInstalar.userChoice.finally(function(){
+        promptInstalar = null;
+        btnInstalar.style.display = "none";
+      });
+    });
+  }
+  window.addEventListener("appinstalled", function(){
+    if(btnInstalar) btnInstalar.style.display = "none";
+    showToast("Aplicativo instalado! Abra pela tela inicial do celular.");
+  });
+
+  // iOS/Safari não tem prompt automático: mostra a dica manual se estiver no iPhone/iPad e ainda não instalado
+  (function(){
+    var ua = navigator.userAgent || "";
+    var ehIos = /iPhone|iPad|iPod/i.test(ua);
+    var jaInstalado = (window.navigator.standalone === true) ||
+      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+    if(ehIos && !jaInstalado){
+      var dica = document.getElementById("dicaInstalarIos");
+      if(dica) dica.style.display = "block";
+    }
+  })();
+
+})();
+</script>
+</body>
+</html>
